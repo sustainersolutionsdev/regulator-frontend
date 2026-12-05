@@ -70,3 +70,24 @@ export const COUNTRIES = [
 export const USA = 'USA';
 
 export const COUNTRY_NAMES = COUNTRIES.map(([, name]) => name);
+
+/** Other names people type, so the Country field finds the list entry. */
+export const COUNTRY_ALIASES = {
+  USA: ['United States', 'United States of America', 'America', 'US'],
+  'United Kingdom': ['UK', 'Great Britain', 'Britain', 'England', 'Scotland', 'Wales', 'Northern Ireland'],
+  'European Union': ['EU'],
+  Türkiye: ['Turkey'],
+  Czechia: ['Czech Republic'],
+  Myanmar: ['Burma'],
+  'Côte d’Ivoire': ['Ivory Coast'],
+  'United Arab Emirates': ['UAE'],
+  'South Korea': ['Korea', 'Republic of Korea'],
+  Netherlands: ['Holland'],
+  Russia: ['Russian Federation'],
+  Vietnam: ['Viet Nam'],
+  China: ['PRC', 'Mainland China'],
+  'Hong Kong': ['Hong Kong SAR'],
+  Macao: ['Macau'],
+  'Congo - Kinshasa': ['Democratic Republic of the Congo', 'DRC', 'Congo'],
+  'Congo - Brazzaville': ['Republic of the Congo', 'Congo'],
+};

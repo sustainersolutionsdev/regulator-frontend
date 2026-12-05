@@ -20,6 +20,9 @@
  * last chip. A named Other is added with the Add button or Enter. A saved
  * value that is not on the list stays as a chip until removed.
  *
+ * Typing ignores accents, and `aliases` (multiple mode) lets an option be
+ * found by other names too, e.g. Türkiye by "Turkey".
+ *
  * Accessibility: WAI-ARIA 1.2 combobox with a listbox popup
  * (aria-activedescendant; Up/Down, Enter, Escape, Home/End), the list also
  * opens from the toggle button; the result count is announced, and in
@@ -247,6 +250,7 @@ function MultiCombobox({
   nounPlural,
   otherPlaceholder,
   allowOther = true,
+  aliases,
   renderLabel = (label) => label,
   describedBy,
   className = '',
@@ -268,7 +272,7 @@ function MultiCombobox({
   const [announce, setAnnounce] = useState('');
 
   const chosen = (option) => values.some((v) => v.toLowerCase() === option.toLowerCase());
-  const matches = useMemo(() => matchOptions(choices, query), [choices, query]);
+  const matches = useMemo(() => matchOptions(choices, query, aliases), [choices, query, aliases]);
   const options = allowOther ? [...matches, OTHER] : matches;
   const activeIndex = Math.max(0, Math.min(active, options.length - 1));
   const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
