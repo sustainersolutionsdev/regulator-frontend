@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { addRegulationDocument, updateRegulation, removeRegulation, RegulationApiError } from '../api/regulationsApi';
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
+import DateField from './DateField';
 import StateSelect from './StateSelect';
 import CountrySelect from './CountrySelect';
 import { countriesOf, includesUSA, locationPayload, regionsOf, statesOf } from '../utils/locations';
@@ -106,6 +107,8 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
   const [original] = useState(() => initialForm(regulation));
   const [form, setForm] = useState(() => initialForm(regulation));
   const [saving, setSaving] = useState(false);
+  const [dueOk, setDueOk] = useState(true);
+  const [showDueError, setShowDueError] = useState(false);
   const [error, setError] = useState(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [docs, setDocs] = useState(() => (regulation.documents || []).filter((d) => !d.hidden));
@@ -167,6 +170,12 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
   const handleSave = async (e) => {
     e.preventDefault();
     setError(null);
+    if (!dueOk || !form.dueDate) {
+      // v0.13.0 (task 3): say why, next to the field.
+      setShowDueError(true);
+      document.getElementById(ids.due)?.focus();
+      return;
+    }
     if (!form.domain.trim()) {
       setError('Select a domain, or choose Other and name it.');
       return;
@@ -258,13 +267,13 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor={ids.due} className={fieldLabel}>Due date *</label>
-              <input
+              <DateField
                 id={ids.due}
-                type="date"
                 value={form.dueDate}
-                onChange={(e) => set({ dueDate: e.target.value })}
+                onChange={(dueDate) => set({ dueDate })}
+                onValidityChange={setDueOk}
+                showError={showDueError}
                 required
-                className={`${fieldInput} dark:[color-scheme:dark]`}
               />
             </div>
             <div>

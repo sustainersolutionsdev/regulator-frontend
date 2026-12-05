@@ -21,6 +21,7 @@ import { checkDuplicates } from '../api/aiApi';
 import ErrorBanner from './ErrorBanner';
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
+import DateField from './DateField';
 import StateSelect from './StateSelect';
 import CountrySelect from './CountrySelect';
 import { USA } from '../constants/countryList';
@@ -47,6 +48,9 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [title, setTitle] = useState('');
   const [abbreviatedTitle, setAbbreviatedTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
+  // v0.13.0 (task 3): the typed due date; its message shows when Save is pressed.
+  const [dueOk, setDueOk] = useState(true);
+  const [showDueError, setShowDueError] = useState(false);
   const [domain, setDomain] = useState('');
   // v0.13.0: lists (tasks 1-2). The USA stays the default country.
   const [countries, setCountries] = useState([USA]);
@@ -140,6 +144,8 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     setTitle('');
     setAbbreviatedTitle('');
     setDueDate('');
+    setDueOk(true);
+    setShowDueError(false);
     setDomain('');
     setCountries([USA]);
     setRegions([]);
@@ -204,6 +210,12 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     setLastCreated(null);
     setLastRelated([]);
 
+    if (!dueOk || !dueDate) {
+      // v0.13.0: say why, next to the field, instead of the browser stopping silently.
+      setShowDueError(true);
+      document.getElementById('reg_due_date')?.focus();
+      return;
+    }
     if (!domain.trim()) {
       setSubmitError('Select a domain, or choose Other and name it.');
       return;
@@ -275,13 +287,13 @@ export default function AddRegulationForm({ onRegulationAdded }) {
         <label htmlFor="reg_due_date" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
           Due Date for Implementation
         </label>
-        <input
+        <DateField
           id="reg_due_date"
-          type="date"
           value={dueDate}
-          onChange={(e) => setDueDate(e.target.value)}
+          onChange={setDueDate}
+          onValidityChange={setDueOk}
+          showError={showDueError}
           required
-          className="border border-border-default dark:border-border-dark dark:bg-surface-muted-dark dark:text-white rounded-md px-3 py-2 text-body w-full focus:outline-none focus:ring-2 focus:ring-brand-teal focus:border-transparent"
         />
       </div>
 
