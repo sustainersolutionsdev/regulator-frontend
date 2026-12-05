@@ -96,7 +96,7 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
     <li className="flex items-stretch border-t border-border-default dark:border-border-dark">
       <div className="w-36 sm:w-56 flex-none px-3 py-2.5 border-r border-border-default dark:border-border-dark">
         <div className="flex items-center gap-1.5">
-          <CountryFlag country={reg.country} labelled />
+          <CountryFlag country={reg.countries || []} labelled />
           <button
             type="button"
             {...triggerProps}
@@ -248,8 +248,10 @@ export default function RegulationRoadmap() {
     () => ({
       domain: distinctOptions(onRoadmap, 'domain'),
       bu: businessUnitOptions(onRoadmap, businessUnits),
-      country: distinctOptions(onRoadmap, 'country'),
-      region: distinctOptions(onRoadmap, 'region'),
+      // v0.13.0: lists; State has its own filter
+      country: distinctOptions(onRoadmap, 'countries'),
+      region: distinctOptions(onRoadmap, 'regions'),
+      state: distinctOptions(onRoadmap, 'states'),
     }),
     [onRoadmap, businessUnits]
   );

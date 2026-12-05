@@ -1,23 +1,22 @@
 /**
- * RegionSelect - the Region field: Srinivas's region list with type-ahead and
- * "Other" (testing feedback, Oct 26), plus the US states when the Country is
- * the United States ("US", "USA", "United States"...; Oct 24 US, item 3).
- * Behaviour lives in OptionCombobox. Region stays optional.
+ * RegionSelect - the Region field (v0.13.0; decision register v1.9, note on
+ * DL-14; November feedback 16b, 19, 25b, 27a): the continents, several may be
+ * chosen, plus "Other" with a typed name. US states are the separate State
+ * field (StateSelect). Behaviour lives in OptionCombobox. Region is optional.
+ *
+ * value / onChange: a list of region names.
  */
-import { useMemo } from 'react';
 import OptionCombobox from './OptionCombobox';
-import { REGION_OPTIONS, US_STATES } from '../constants/regions';
-import { countryCodes } from '../utils/countries';
+import { REGION_OPTIONS } from '../constants/regions';
 
-export default function RegionSelect({ country, ...props }) {
-  const isUS = countryCodes(country).includes('us');
-  const choices = useMemo(() => (isUS ? [...US_STATES, ...REGION_OPTIONS] : REGION_OPTIONS), [isUS]);
+export default function RegionSelect(props) {
   return (
     <OptionCombobox
       {...props}
-      choices={choices}
+      multiple
+      choices={REGION_OPTIONS}
       noun="region"
-      nounPlural={isUS ? 'regions and US states' : 'regions'}
+      nounPlural="regions"
       otherPlaceholder="e.g. Middle East"
     />
   );

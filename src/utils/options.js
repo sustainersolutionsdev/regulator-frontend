@@ -24,3 +24,20 @@ export function matchOptions(choices, query) {
   }
   return [...starts, ...wordStarts];
 }
+
+/**
+ * v0.13.0 (multi-select): `values` with `label` added, in the list's own
+ * spelling when it is listed. The same array back when it is already there
+ * (ignoring case) or blank.
+ */
+export function addValue(values, choices, label) {
+  const text = String(label ?? '').trim();
+  if (!text || values.some((v) => v.toLowerCase() === text.toLowerCase())) return values;
+  return [...values, choices.find((c) => c.toLowerCase() === text.toLowerCase()) || text];
+}
+
+/** `values` without `label` (ignoring case). */
+export function removeValue(values, label) {
+  const text = String(label ?? '').trim().toLowerCase();
+  return values.filter((v) => v.toLowerCase() !== text);
+}

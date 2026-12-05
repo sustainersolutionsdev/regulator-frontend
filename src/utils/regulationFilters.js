@@ -7,7 +7,9 @@
  *
  * Filterable fields come from Srinivas's 10-field Add Regulation form:
  *   title / abbreviated title / notes  -> one text search
- *   domain, country, region            -> multi-select of values in use
+ *   domain, country, region, state     -> multi-select of values in use
+ *                                         (v0.13.0: country, region and state
+ *                                         are lists; any value matches)
  *   business units                     -> multi-select
  *   due date                           -> from / to range
  *   documents                          -> with / without
@@ -27,8 +29,15 @@
  * survives a reload, works with Back, and can be shared as a link.
  */
 import { STATUS_VALUES, isKnownStatus, statusLabel } from '../constants/status';
+import { US_STATES } from '../constants/regions';
+import { countryName } from './countries';
+import { upgradeLocationFilters } from './locations';
 
-export const NOT_SET = '__none__'; // option for a blank Country / Region / Status
+export const NOT_SET = '__none__'; // option for a blank Country / Region / State / Status
+
+// v0.13.0: filter key -> the regulation's list. A regulation matches when any
+// of its values is selected; one with none matches "Not specified".
+const LIST_FIELDS = { country: 'countries', region: 'regions', state: 'states' };
 
 export const EMPTY_FILTERS = Object.freeze({
   q: '',
@@ -37,12 +46,13 @@ export const EMPTY_FILTERS = Object.freeze({
   bu: [],
   country: [],
   region: [],
+  state: [], // v0.13.0
   dueFrom: '',
   dueTo: '',
   docs: '', // '' = any, 'with', 'without'
 });
 
-const MULTI_KEYS = ['status', 'domain', 'bu', 'country', 'region'];
+const MULTI_KEYS = ['status', 'domain', 'bu', 'country', 'region', 'state'];
 const SINGLE_KEYS = ['q', 'dueFrom', 'dueTo', 'docs'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -53,7 +63,8 @@ export function filtersFromSearchParams(params) {
   if (!DATE_RE.test(filters.dueFrom)) filters.dueFrom = '';
   if (!DATE_RE.test(filters.dueTo)) filters.dueTo = '';
   if (!['with', 'without'].includes(filters.docs)) filters.docs = '';
-  return filters;
+  // v0.13.0: old Region / Country values in a saved view or link -> new ones.
+  return upgradeLocationFilters(filters, { usStates: US_STATES, countryName: (v) => (v === NOT_SET ? null : countryName(v)) });
 }
 
 /**
@@ -85,6 +96,13 @@ function matchesMulti(selected, value) {
   if (!selected.length) return true;
   const v = norm(value);
   return selected.includes(v === '' ? NOT_SET : v);
+}
+
+/** v0.13.0: any of the regulation's values is selected; none -> "Not specified". */
+function matchesAny(selected, values) {
+  if (!selected?.length) return true;
+  const list = (Array.isArray(values) ? values : []).map(norm).filter(Boolean);
+  return list.length ? list.some((v) => selected.includes(v)) : selected.includes(NOT_SET);
 }
 
 /** One unit's status key; anything that isn't a real status is "Not set". */
@@ -122,8 +140,9 @@ export function applyFilters(regulations, filters) {
       if (!keys.some((k) => filters.status.includes(k))) return false;
     }
     if (!matchesMulti(filters.domain, reg.domain)) return false;
-    if (!matchesMulti(filters.country, reg.country)) return false;
-    if (!matchesMulti(filters.region, reg.region)) return false;
+    for (const [key, field] of Object.entries(LIST_FIELDS)) {
+      if (!matchesAny(filters[key], reg[field])) return false;
+    }
     if (filters.bu.length) {
       const regBus = reg.rowBu ? [reg.rowBu] : reg.businessUnitIds || [];
       if (!filters.bu.some((code) => regBus.includes(code))) return false;
@@ -149,9 +168,10 @@ export function distinctOptions(regulations, field) {
   const counts = new Map();
   let blank = 0;
   for (const reg of regulations) {
-    const v = norm(reg[field]);
-    if (!v) blank += 1;
-    else counts.set(v, (counts.get(v) || 0) + 1);
+    // v0.13.0: a list field (countries, regions, states) gives one option per value.
+    const values = Array.isArray(reg[field]) ? [...new Set(reg[field].map(norm).filter(Boolean))] : [norm(reg[field])].filter(Boolean);
+    if (!values.length) blank += 1;
+    for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
   }
   const options = [...counts.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))

@@ -12,7 +12,9 @@ import StatusSwatch from './StatusSwatch';
  *   filters      current filter object (see utils/regulationFilters.js)
  *   onChange     called with (nextFilters, { replace }) - replace is true for
  *                keystrokes in the search box, so typing doesn't flood history
- *   options      { status, domain, bu, country, region } -> [{ value, label, count }]
+ *   options      { status, domain, bu, country, region, state } -> [{ value, label, count }]
+ *                (v0.13.0: State has its own filter; Country, Region and
+ *                State match any of a regulation's values)
  *   resultLabel  text for the live result count, e.g. "12 of 40 shown"
  *   showStatus   include the Status filter (default true; the Roadmap passes false)
  */
@@ -134,6 +136,7 @@ const MULTI_FILTERS = [
   { key: 'bu', label: 'Business Unit' },
   { key: 'country', label: 'Country' },
   { key: 'region', label: 'Region' },
+  { key: 'state', label: 'State' }, // v0.13.0
 ];
 
 export default function RegulationFilterBar({ filters, onChange, options, resultLabel, showStatus = true }) {
@@ -142,7 +145,7 @@ export default function RegulationFilterBar({ filters, onChange, options, result
   const toId = useId();
   const set = (patch) => onChange({ ...filters, ...patch });
   const toggle = (key, value) => {
-    const current = filters[key];
+    const current = filters[key] || [];
     set({ [key]: current.includes(value) ? current.filter((v) => v !== value) : [...current, value] });
   };
 
@@ -174,13 +177,13 @@ export default function RegulationFilterBar({ filters, onChange, options, result
           <FilterMenu
             key={key}
             label={label}
-            selectedCount={filters[key].length}
+            selectedCount={(filters[key] || []).length}
             onClear={() => set({ [key]: [] })}
           >
             <CheckboxList
               legend={label}
               options={options[key] || []}
-              selected={filters[key]}
+              selected={filters[key] || []}
               onToggle={(value) => toggle(key, value)}
               withStatusSwatch={key === 'status'}
             />

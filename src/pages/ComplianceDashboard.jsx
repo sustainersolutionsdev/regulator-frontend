@@ -8,6 +8,7 @@ import { fetchUsers } from '../api/usersApi';
 import { fetchDashboardView, saveDashboardView } from '../api/preferencesApi';
 import DownloadMenu from '../components/DownloadMenu';
 import ErrorBanner from '../components/ErrorBanner';
+import { countriesOf, regionsOf, statesOf } from '../utils/locations';
 import CountryFlag from '../components/CountryFlag';
 import RegulationFilterBar from '../components/RegulationFilterBar';
 import StatusSwatch, { StatusLegend } from '../components/StatusSwatch';
@@ -104,6 +105,7 @@ const SORTABLE = {
   domain: 'Domain',
   country: 'Country',
   region: 'Region',
+  state: 'State', // v0.13.0
   notes: 'Notes',
   docs: 'Docs',
   added: 'Added',
@@ -221,13 +223,14 @@ function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSu
   );
 }
 
-function CountryCell({ country }) {
-  const text = (country || '').trim();
+// v0.13.0: the list of countries, with their flags.
+function CountryCell({ countries }) {
+  const text = countries.join(', ');
   return (
     <td className={CELL}>
       {text ? (
         <span className="inline-flex items-center gap-1.5">
-          <CountryFlag country={text} />
+          <CountryFlag country={countries} />
           {text}
         </span>
       ) : (
@@ -455,8 +458,10 @@ export default function ComplianceDashboard() {
       status: statusOptions(allRows),
       domain: distinctOptions(onDashboard, 'domain'),
       bu: businessUnitOptions(allRows, businessUnits),
-      country: distinctOptions(onDashboard, 'country'),
-      region: distinctOptions(onDashboard, 'region'),
+      // v0.13.0: lists; State has its own filter
+      country: distinctOptions(onDashboard, 'countries'),
+      region: distinctOptions(onDashboard, 'regions'),
+      state: distinctOptions(onDashboard, 'states'),
     }),
     [allRows, onDashboard, businessUnits]
   );
@@ -669,6 +674,7 @@ export default function ComplianceDashboard() {
                     <SortHeader sortKey="domain" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="country" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="region" sort={sort} onSort={onSort} />
+                    <SortHeader sortKey="state" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="notes" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="docs" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="updated" sort={sort} onSort={onSort} />
@@ -680,6 +686,7 @@ export default function ComplianceDashboard() {
                     <SortHeader sortKey="domain" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="country" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="region" sort={sort} onSort={onSort} />
+                    <SortHeader sortKey="state" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="status" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="notes" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="docs" sort={sort} onSort={onSort} />
@@ -722,8 +729,9 @@ export default function ComplianceDashboard() {
                         <TextCell value={entry.note} label="No explanation" wide />
                         {dueCell}
                         <TextCell value={reg.domain} />
-                        <CountryCell country={reg.country} />
-                        <TextCell value={reg.region} />
+                        <CountryCell countries={countriesOf(reg)} />
+                        <TextCell value={regionsOf(reg).join(', ')} />
+                        <TextCell value={statesOf(reg).join(', ')} />
                         <TextCell value={reg.notes} label="No notes" wide />
                         <DocsCell docs={visibleDocuments(reg, reg.rowBu)} />
                         <td className={`${CELL} whitespace-nowrap`}>{updated || <Blank label="Unknown" />}</td>
@@ -736,8 +744,9 @@ export default function ComplianceDashboard() {
                       <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} />
                       {dueCell}
                       <TextCell value={reg.domain} />
-                      <CountryCell country={reg.country} />
-                      <TextCell value={reg.region} />
+                      <CountryCell countries={countriesOf(reg)} />
+                      <TextCell value={regionsOf(reg).join(', ')} />
+                        <TextCell value={statesOf(reg).join(', ')} />
                       <td className={`${CELL} min-w-[12rem]`}>
                         <UnitStatusList reg={reg} buLabelByCode={buLabelByCode} canEdit={canEditUnit} onOpenUnit={openUnit} />
                       </td>

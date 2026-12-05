@@ -5,7 +5,7 @@
  *
  * One page for every role (Admin, SME, User): no role-based summaries; each
  * person narrows the view with the filters.
- *  - Filters: Domain, Business Unit, Country, Region and a due-date range
+ *  - Filters: Domain, Business Unit, Country, Region, State (v0.13.0) and a due-date range
  *    (the shared RegulationFilterBar, no Status filter). On a first visit
  *    the range is the current calendar year. Filters live in the URL, like
  *    the Roadmap and the Dashboard, so a view can be bookmarked or shared.
@@ -56,7 +56,7 @@ const DISCLAIMER =
 const summaryButton =
   'text-xs font-semibold text-brand-teal dark:text-teal-300 underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal rounded';
 
-const FILTER_KEYS = ['q', 'status', 'domain', 'bu', 'country', 'region', 'dueFrom', 'dueTo', 'docs'];
+const FILTER_KEYS = ['q', 'status', 'domain', 'bu', 'country', 'region', 'state', 'dueFrom', 'dueTo', 'docs'];
 
 function hasAnyFilterParam(params) {
   return FILTER_KEYS.some((k) => params.has(k));
@@ -149,8 +149,10 @@ export default function InsightsPage() {
     () => ({
       domain: distinctOptions(live, 'domain'),
       bu: businessUnitOptions(live, businessUnits),
-      country: distinctOptions(live, 'country'),
-      region: distinctOptions(live, 'region'),
+      // v0.13.0: lists; State has its own filter
+      country: distinctOptions(live, 'countries'),
+      region: distinctOptions(live, 'regions'),
+      state: distinctOptions(live, 'states'),
     }),
     [live, businessUnits]
   );
@@ -163,8 +165,8 @@ export default function InsightsPage() {
   // T076: AI notes for the charts in this view. Fetched shortly after the
   // filters settle; state is only set inside the callbacks.
   const notesKey = useMemo(() => {
-    const { q, domain, bu, country, region, dueFrom, dueTo, docs } = filters;
-    return JSON.stringify({ q, domain, bu, country, region, dueFrom, dueTo, docs });
+    const { q, domain, bu, country, region, state, dueFrom, dueTo, docs } = filters;
+    return JSON.stringify({ q, domain, bu, country, region, state, dueFrom, dueTo, docs });
   }, [filters]);
   const hasRegulations = model.total > 0;
   const notesReady = notesResult && notesResult.key === notesKey;
@@ -280,8 +282,8 @@ export default function InsightsPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <PieChart title="Regulations by domain" rows={model.byDomain} total={model.total} note={noteFor('domain')} />
-            <PieChart title="Regulations by region" rows={model.byRegion} total={model.total} note={noteFor('region')} />
-            <BarChart title="Regulations by country" rows={model.byCountry} total={model.total} note={noteFor('country')} />
+            <PieChart title="Regulations by region" rows={model.byRegion} total={model.total} note={noteFor('region')} multiNoun="regions" />
+            <BarChart title="Regulations by country" rows={model.byCountry} total={model.total} note={noteFor('country')} multiNoun="countries" />
             <BarChart
               title="Regulations by Business Unit"
               rows={model.byUnit}

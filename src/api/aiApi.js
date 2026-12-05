@@ -28,11 +28,11 @@ export function fetchAiStatus(idToken) {
  * up to ~30 s; the same view reopens at once until something in it changes.
  */
 export function fetchInsightSummary(idToken, group, filters) {
-  const { q, domain, bu, country, region, dueFrom, dueTo, docs } = filters;
+  const { q, domain, bu, country, region, state = [], dueFrom, dueTo, docs } = filters;
   return apiRequest('/insights/summary', {
     method: 'POST',
     idToken,
-    body: { group, filters: { q, domain, bu, country, region, dueFrom, dueTo, docs } },
+    body: { group, filters: { q, domain, bu, country, region, state, dueFrom, dueTo, docs } },
   });
 }
 
@@ -44,11 +44,11 @@ export function fetchInsightSummary(idToken, group, filters) {
  * Returns { aiGenerated, notes: { domain, region, country, bu, quarter, grid }, generatedAt, ... }.
  */
 export function fetchChartNotes(idToken, filters) {
-  const { q, domain, bu, country, region, dueFrom, dueTo, docs } = filters;
+  const { q, domain, bu, country, region, state = [], dueFrom, dueTo, docs } = filters;
   return apiRequest('/insights/chart-notes', {
     method: 'POST',
     idToken,
-    body: { filters: { q, domain, bu, country, region, dueFrom, dueTo, docs } },
+    body: { filters: { q, domain, bu, country, region, state, dueFrom, dueTo, docs } },
   });
 }
 
@@ -68,8 +68,10 @@ export function checkDuplicates(idToken, entry) {
       abbreviated_title: entry.abbreviatedTitle,
       due_date: entry.dueDate,
       domain: entry.domain,
-      country: entry.country,
-      region: entry.region,
+      // v0.13.0: lists
+      countries: entry.countries,
+      regions: entry.regions,
+      states: entry.states,
       notes: entry.notes,
       business_unit_ids: entry.businessUnitIds,
     },

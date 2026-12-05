@@ -24,6 +24,11 @@
  *
  * T076 adds an optional AI note under each chart (`note` prop): two short
  * sentences written from the chart's numbers only, marked "AI".
+ *
+ * v0.13.0: a regulation can have several regions and countries and counts
+ * once for each. The pie is drawn from the sum of its slices (so it always
+ * closes), percentages stay "of the regulations", and when the slices add up
+ * to more than the regulations a fixed line under the chart says why.
  */
 import StatusSwatch from './StatusSwatch';
 import { NOT_SET, STATUS_ORDER, percent, topWithOther } from '../utils/insights';
@@ -68,6 +73,17 @@ function ChartNote({ note }) {
   );
 }
 
+function MultiCountNote({ rows, total, noun }) {
+  const sum = rows.reduce((a, r) => a + r.count, 0);
+  if (!total || sum <= total) return null;
+  return (
+    <p className="text-xs text-text-secondary dark:text-slate-300">
+      A regulation with several {noun} counts once for each, so these add up to {sum}, more than the {total}{' '}
+      {total === 1 ? 'regulation' : 'regulations'}.
+    </p>
+  );
+}
+
 function Card({ title, children, empty, note, wide }) {
   return (
     <section
@@ -82,8 +98,9 @@ function Card({ title, children, empty, note, wide }) {
   );
 }
 
-export function PieChart({ title, rows, total, note }) {
+export function PieChart({ title, rows, total, note, multiNoun }) {
   const slices = topWithOther(rows);
+  const circle = slices.reduce((a, s) => a + s.count, 0) || 1; // v0.13.0: slices can exceed `total`
   const size = 140;
   const c = size / 2;
   const r = c - 2;
@@ -99,7 +116,7 @@ export function PieChart({ title, rows, total, note }) {
           ) : (
             slices.map((s, i) => {
               const start = angle;
-              angle += (s.count / total) * Math.PI * 2;
+              angle += (s.count / circle) * Math.PI * 2;
               return (
                 <path
                   key={s.label}
@@ -124,11 +141,12 @@ export function PieChart({ title, rows, total, note }) {
           ))}
         </ul>
       </div>
+      {multiNoun && <MultiCountNote rows={rows} total={total} noun={multiNoun} />}
     </Card>
   );
 }
 
-export function BarChart({ title, rows, total, max = 12, unitNote, note }) {
+export function BarChart({ title, rows, total, max = 12, unitNote, note, multiNoun }) {
   const shown = rows.slice(0, max);
   const top = shown.length ? shown[0].count : 0;
   return (
@@ -152,6 +170,7 @@ export function BarChart({ title, rows, total, max = 12, unitNote, note }) {
         </p>
       )}
       {unitNote && <p className="text-xs text-text-secondary dark:text-slate-400">{unitNote}</p>}
+      {multiNoun && <MultiCountNote rows={rows} total={total} noun={multiNoun} />}
     </Card>
   );
 }
