@@ -17,10 +17,17 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import { createRegulation, isPossibleDuplicate, uploadRegulationDocument, RegulationApiError } from '../api/regulationsApi';
-import { checkDuplicates } from '../api/aiApi';
+import { checkDuplicates, fetchAiStatus } from '../api/aiApi';
+import { SHOW_ROADMAP_DASHBOARD_OPTION } from '../constants/features';
 import ErrorBanner from './ErrorBanner';
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
+import DateField from './DateField';
+import StateSelect from './StateSelect';
+import CountrySelect from './CountrySelect';
+import { USA } from '../constants/countryList';
+import { countryName } from '../utils/countries';
+import { includesUSA, locationPayload } from '../utils/locations';
 import FilePicker from './FilePicker';
 import FieldSuggestions from './FieldSuggestions';
 import DuplicateCheckDialog from './DuplicateCheckDialog';
@@ -42,9 +49,14 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [title, setTitle] = useState('');
   const [abbreviatedTitle, setAbbreviatedTitle] = useState('');
   const [dueDate, setDueDate] = useState('');
+  // v0.13.0 (task 3): the typed due date; its message shows when Save is pressed.
+  const [dueOk, setDueOk] = useState(true);
+  const [showDueError, setShowDueError] = useState(false);
   const [domain, setDomain] = useState('');
-  const [country, setCountry] = useState('US');
-  const [region, setRegion] = useState('');
+  // v0.13.0: lists (tasks 1-2). The USA stays the default country.
+  const [countries, setCountries] = useState([USA]);
+  const [regions, setRegions] = useState([]);
+  const [states, setStates] = useState([]);
   const [selectedBuIds, setSelectedBuIds] = useState([]);
   const [notes, setNotes] = useState('');
   // Default Yes (Srinivas, testing feedback Oct 26; OPEN-13 default part).
@@ -67,6 +79,20 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [suggestKey, setSuggestKey] = useState(0);
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
+  // v0.13.0 (task 11; T082, DL-27): "Suggest fields" shows only when the server has it on.
+  const [suggestOn, setSuggestOn] = useState(false);
+  useEffect(() => {
+    if (!idToken) return undefined;
+    let cancelled = false;
+    fetchAiStatus(idToken)
+      .then((s) => {
+        if (!cancelled) setSuggestOn(s?.suggestFields === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [idToken]);
 
   useEffect(() => {
     if (!idToken) return;
@@ -89,10 +115,12 @@ export default function AddRegulationForm({ onRegulationAdded }) {
       setDomain(s.value === 'Other' ? s.otherName : s.value);
       setFormKey((k) => k + 1);
     } else if (field === 'region') {
-      setRegion(s.value === 'Other' ? s.otherName : s.value);
-      setFormKey((k) => k + 1);
+      const name = (s.value === 'Other' ? s.otherName : s.value || '').trim();
+      if (name) setRegions((prev) => (prev.some((r) => r.toLowerCase() === name.toLowerCase()) ? prev : [...prev, name]));
     } else if (field === 'country') {
-      setCountry(s.value);
+      // The suggestion is plain text ("United States"): add it when it is on the list.
+      const name = countryName(s.value);
+      if (name) setCountries((prev) => (prev.includes(name) ? prev : [...prev, name]));
     } else if (field === 'businessUnits') {
       const ids = s.value
         .map((b) => businessUnits.find((bu) => bu.code === b.code || bu.id === b.code)?.id)
@@ -131,9 +159,12 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     setTitle('');
     setAbbreviatedTitle('');
     setDueDate('');
+    setDueOk(true);
+    setShowDueError(false);
     setDomain('');
-    setCountry('US');
-    setRegion('');
+    setCountries([USA]);
+    setRegions([]);
+    setStates([]);
     setSelectedBuIds([]);
     setNotes('');
     setAddToRoadmapDashboard(true);
@@ -147,8 +178,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     abbreviatedTitle: abbreviatedTitle.trim(),
     dueDate,
     domain: domain.trim(),
-    country: country.trim(),
-    region: region.trim(),
+    ...locationPayload({ regions, states, countries }),
     businessUnitIds: selectedBuIds,
     notes: notes.trim(),
   });
@@ -195,6 +225,12 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     setLastCreated(null);
     setLastRelated([]);
 
+    if (!dueOk || !dueDate) {
+      // v0.13.0: say why, next to the field, instead of the browser stopping silently.
+      setShowDueError(true);
+      document.getElementById('reg_due_date')?.focus();
+      return;
+    }
     if (!domain.trim()) {
       setSubmitError('Select a domain, or choose Other and name it.');
       return;
@@ -234,7 +270,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
-      <FieldSuggestions key={suggestKey} onUse={applySuggestion} />
+      {suggestOn && <FieldSuggestions key={suggestKey} onUse={applySuggestion} />}
 
       <div>
         <label htmlFor="reg_title" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
@@ -266,13 +302,13 @@ export default function AddRegulationForm({ onRegulationAdded }) {
         <label htmlFor="reg_due_date" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
           Due Date for Implementation
         </label>
-        <input
+        <DateField
           id="reg_due_date"
-          type="date"
           value={dueDate}
-          onChange={(e) => setDueDate(e.target.value)}
+          onChange={setDueDate}
+          onValidityChange={setDueOk}
+          showError={showDueError}
           required
-          className="border border-border-default dark:border-border-dark dark:bg-surface-muted-dark dark:text-white rounded-md px-3 py-2 text-body w-full focus:outline-none focus:ring-2 focus:ring-brand-teal focus:border-transparent"
         />
       </div>
 
@@ -285,21 +321,25 @@ export default function AddRegulationForm({ onRegulationAdded }) {
 
       <div>
         <label htmlFor="reg_country" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
-          Country <span className="normal-case text-text-tertiary dark:text-slate-300">(optional)</span>
+          Country <span className="normal-case text-text-tertiary dark:text-slate-300">(optional, one or more)</span>
         </label>
-        <input
-          id="reg_country"
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          className="border border-border-default dark:border-border-dark dark:bg-surface-muted-dark dark:text-white rounded-md px-3 py-2 text-body w-full focus:outline-none focus:ring-2 focus:ring-brand-teal focus:border-transparent"
-        />
+        <CountrySelect id="reg_country" value={countries} onChange={setCountries} />
       </div>
+
+      {includesUSA(countries) && (
+        <div>
+          <label htmlFor="reg_state" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
+            State <span className="normal-case text-text-tertiary dark:text-slate-300">(optional, one or more)</span>
+          </label>
+          <StateSelect id="reg_state" value={states} onChange={setStates} />
+        </div>
+      )}
 
       <div>
         <label htmlFor="reg_region" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
-          Region <span className="normal-case text-text-tertiary dark:text-slate-300">(optional)</span>
+          Region <span className="normal-case text-text-tertiary dark:text-slate-300">(optional, one or more)</span>
         </label>
-        <RegionSelect key={formKey} id="reg_region" country={country} value={region} onChange={setRegion} />
+        <RegionSelect id="reg_region" value={regions} onChange={setRegions} />
       </div>
 
       <div>
@@ -343,7 +383,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
           Upload Documents <span className="normal-case text-text-tertiary dark:text-slate-300">(optional)</span>
         </label>
         <FilePicker id="reg_documents" onFiles={handleFiles} busy={uploading} />
-        <p role="status" className="sr-only">{uploading ? 'Uploadingâ€¦' : ''}</p>
+        <p role="status" className="sr-only">{uploading ? 'Uploading…' : ''}</p>
         <ErrorBanner message={uploadError} />
         {uploadedDocs.length > 0 && (
           <ul className="mt-2 space-y-1">
@@ -364,6 +404,8 @@ export default function AddRegulationForm({ onRegulationAdded }) {
         )}
       </div>
 
+      {/* v0.13.0 (task 11; T074, DL-16): hidden; saved as Yes. constants/features.js turns it back on. */}
+      {SHOW_ROADMAP_DASHBOARD_OPTION && (
       <fieldset>
         <legend className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
           Add to Roadmap and Dashboard
@@ -391,13 +433,14 @@ export default function AddRegulationForm({ onRegulationAdded }) {
           </label>
         </div>
       </fieldset>
+      )}
 
       <button
         type="submit"
         disabled={busy}
         className="bg-brand-teal text-white rounded-md px-4 py-2 text-body font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2"
       >
-        {checking ? 'Checking for duplicatesâ€¦' : submitting ? 'Saving...' : 'Add Regulation'}
+        {checking ? 'Checking for duplicates…' : submitting ? 'Saving...' : 'Add Regulation'}
       </button>
       <p role="status" className="sr-only">{checking ? 'Checking whether this regulation is already in Regulator.' : ''}</p>
 

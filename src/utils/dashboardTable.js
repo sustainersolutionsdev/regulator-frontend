@@ -14,6 +14,7 @@
  * Dashboard filters (T019) will add through utils/regulationFilters, which
  * leaves non-filter params such as these untouched.
  */
+import { countriesOf, regionsOf, statesOf } from './locations';
 import { parseDueDate } from './roadmapDates';
 import { STATUS_SEVERITY, isKnownStatus } from '../constants/status';
 
@@ -55,7 +56,7 @@ export function visibleDocuments(reg, bu = null) {
 }
 
 // Oct 26 feedback (T062): every column sorts.
-export const SORT_KEYS = ['name', 'unit', 'due', 'status', 'explanation', 'domain', 'country', 'region', 'notes', 'docs', 'added', 'updated'];
+export const SORT_KEYS = ['name', 'unit', 'due', 'status', 'explanation', 'domain', 'country', 'region', 'state', 'notes', 'docs', 'added', 'updated'];
 export const DEFAULT_SORT = Object.freeze({ key: 'due', dir: 'asc' });
 
 export function displayName(reg) {
@@ -169,8 +170,10 @@ const SORT_VALUE = {
     return ranks.length ? String(Math.min(...ranks)) : '';
   },
   domain: (reg) => text(reg.domain),
-  country: (reg) => text(reg.country),
-  region: (reg) => text(reg.region),
+  // v0.13.0: lists, sorted by their text ("Canada, USA")
+  country: (reg) => text(countriesOf(reg).join(', ')),
+  region: (reg) => text(regionsOf(reg).join(', ')),
+  state: (reg) => text(statesOf(reg).join(', ')),
   notes: (reg) => text(reg.notes),
   explanation: (reg) => text(reg.rowBu ? unitEntry(reg, reg.rowBu).note : ''),
   // Count of visible documents, zero-padded so text order is number order (0 docs is a value, not blank).

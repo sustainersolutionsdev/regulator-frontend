@@ -12,6 +12,11 @@ import { useEffect, useRef, useState } from 'react';
  * closes and returns focus to the button, Tab closes. While a file is being
  * made the button says so; the result is announced in a polite live region,
  * and a failure is shown as an alert next to the button.
+ *
+ * v0.13.0 (task 7; A-18; November feedback 13a): the menu sits above the
+ * Dashboard table's sticky header (z-50; the header is z-30 and comes later
+ * in the page, so at the same level it covered the menu's second item,
+ * Excel).
  */
 const FORMATS = [
   { value: 'pdf', label: 'PDF', hint: 'For reading and printing' },
@@ -114,7 +119,7 @@ export default function DownloadMenu({ disabled = false, onDownload, summary }) 
           role="menu"
           aria-label="Download the Dashboard as"
           onKeyDown={onMenuKey}
-          className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1 z-30 w-64 max-w-[calc(100vw-2rem)] py-1 rounded-md border border-border-default dark:border-border-dark bg-surface-card dark:bg-surface-card-dark shadow-lg"
+          className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1 z-50 w-64 max-w-[calc(100vw-2rem)] py-1 rounded-md border border-border-default dark:border-border-dark bg-surface-card dark:bg-surface-card-dark shadow-lg"
         >
           {FORMATS.map((f, i) => (
             <li key={f.value} role="none">

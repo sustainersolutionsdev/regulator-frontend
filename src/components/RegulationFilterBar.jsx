@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { EMPTY_FILTERS, countActiveFilters, NOT_SET } from '../utils/regulationFilters';
 import StatusSwatch from './StatusSwatch';
+import DateField from './DateField';
+import { isoToTyped } from '../utils/dateInput';
 
 /**
  * RegulationFilterBar - shared filter controls for regulation lists.
@@ -12,9 +14,20 @@ import StatusSwatch from './StatusSwatch';
  *   filters      current filter object (see utils/regulationFilters.js)
  *   onChange     called with (nextFilters, { replace }) - replace is true for
  *                keystrokes in the search box, so typing doesn't flood history
- *   options      { status, domain, bu, country, region } -> [{ value, label, count }]
+ *   options      { status, domain, bu, country, region, state } -> [{ value, label, count }]
+ *                (v0.13.0: State has its own filter; Country, Region and
+ *                State match any of a regulation's values)
  *   resultLabel  text for the live result count, e.g. "12 of 40 shown"
  *   showStatus   include the Status filter (default true; the Roadmap passes false)
+ *
+ * v0.13.0:
+ *  - Task 4 (F8; November feedback 16a, 25d): a filter button shows what is
+ *    chosen - "Business Unit: Printers", or "Business Unit: Printers +1" when
+ *    there are more - and goes back to its plain name when nothing is.
+ *  - Task 6 (November feedback 18a): "Clear all" is always there, and
+ *    disabled while no filter is set, so it is easy to find.
+ *  - Task 3: the From / To due dates are typed as MM/DD/YYYY or picked
+ *    (DateField).
  */
 
 const pillBase =
@@ -26,7 +39,24 @@ const pillActive = 'bg-brand-teal/10 dark:bg-brand-teal/25 border-brand-teal tex
 const inputBase =
   'text-body bg-surface-page dark:bg-surface-muted-dark border border-border-default dark:border-border-dark rounded-md px-3 py-1.5 text-text-primary dark:text-white placeholder:text-text-tertiary dark:placeholder:text-slate-400 dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-brand-teal';
 
-function FilterMenu({ label, selectedCount, children, onClear }) {
+/** "Printers", "Printers +1" (with "and 1 more" for screen readers), or null. */
+function SelectionText({ labels }) {
+  if (!labels?.length) return null;
+  const more = labels.length - 1;
+  return (
+    <>
+      <span className="font-semibold truncate max-w-[10rem]" title={labels.join(', ')}>{labels[0]}</span>
+      {more > 0 && (
+        <>
+          <span aria-hidden="true" className="ml-0.5">+{more}</span>
+          <span className="sr-only"> and {more} more</span>
+        </>
+      )}
+    </>
+  );
+}
+
+function FilterMenu({ label, selectedCount, selectedLabels, children, onClear }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const wrapRef = useRef(null);
@@ -67,13 +97,10 @@ function FilterMenu({ label, selectedCount, children, onClear }) {
         onClick={() => setOpen((o) => !o)}
         className={`${pillBase} ${selectedCount ? pillActive : pillIdle}`}
       >
-        {label}
-        {selectedCount > 0 && (
-          <span className="rounded-full bg-brand-teal text-white px-1.5 text-[10px] leading-4">
-            {selectedCount}
-            <span className="sr-only"> selected</span>
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1 min-w-0">
+          <span>{label}{selectedLabels?.length ? ':' : ''}</span>
+          <SelectionText labels={selectedLabels} />
+        </span>
         <span aria-hidden="true" className="text-[10px]">{open ? '▲' : '▼'}</span>
       </button>
 
@@ -134,6 +161,7 @@ const MULTI_FILTERS = [
   { key: 'bu', label: 'Business Unit' },
   { key: 'country', label: 'Country' },
   { key: 'region', label: 'Region' },
+  { key: 'state', label: 'State' }, // v0.13.0
 ];
 
 export default function RegulationFilterBar({ filters, onChange, options, resultLabel, showStatus = true }) {
@@ -142,11 +170,27 @@ export default function RegulationFilterBar({ filters, onChange, options, result
   const toId = useId();
   const set = (patch) => onChange({ ...filters, ...patch });
   const toggle = (key, value) => {
-    const current = filters[key];
+    const current = filters[key] || [];
     set({ [key]: current.includes(value) ? current.filter((v) => v !== value) : [...current, value] });
   };
 
   const activeCount = countActiveFilters(filters);
+  // Task 4: the names of what is chosen, as the menu lists them.
+  const labelsFor = (key) => {
+    const byValue = Object.fromEntries((options[key] || []).map((o) => [o.value, o.label]));
+    return (filters[key] || []).map(
+      (v) => byValue[v] || (v === NOT_SET ? (key === 'status' ? 'Not set' : 'Not specified') : v)
+    );
+  };
+  const typed = (iso) => (iso ? isoToTyped(iso) : '');
+  const dateLabels = filters.dueFrom && filters.dueTo
+    ? [`${typed(filters.dueFrom)} to ${typed(filters.dueTo)}`]
+    : filters.dueFrom
+      ? [`from ${typed(filters.dueFrom)}`]
+      : filters.dueTo
+        ? [`until ${typed(filters.dueTo)}`]
+        : [];
+  const docsLabels = filters.docs === 'with' ? ['Has documents'] : filters.docs === 'without' ? ['No documents'] : [];
   const dateCount = filters.dueFrom || filters.dueTo ? 1 : 0;
   const docsCount = filters.docs ? 1 : 0;
 
@@ -174,13 +218,14 @@ export default function RegulationFilterBar({ filters, onChange, options, result
           <FilterMenu
             key={key}
             label={label}
-            selectedCount={filters[key].length}
+            selectedCount={(filters[key] || []).length}
+            selectedLabels={labelsFor(key)}
             onClear={() => set({ [key]: [] })}
           >
             <CheckboxList
               legend={label}
               options={options[key] || []}
-              selected={filters[key]}
+              selected={filters[key] || []}
               onToggle={(value) => toggle(key, value)}
               withStatusSwatch={key === 'status'}
             />
@@ -190,6 +235,7 @@ export default function RegulationFilterBar({ filters, onChange, options, result
         <FilterMenu
           label="Due date"
           selectedCount={dateCount}
+          selectedLabels={dateLabels}
           onClear={() => set({ dueFrom: '', dueTo: '' })}
         >
           <div className="space-y-2">
@@ -197,32 +243,18 @@ export default function RegulationFilterBar({ filters, onChange, options, result
               <label htmlFor={fromId} className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
                 From
               </label>
-              <input
-                id={fromId}
-                type="date"
-                value={filters.dueFrom}
-                max={filters.dueTo || undefined}
-                onChange={(e) => set({ dueFrom: e.target.value })}
-                className={`${inputBase} w-full`}
-              />
+              <DateField id={fromId} value={filters.dueFrom} max={filters.dueTo || undefined} onChange={(dueFrom) => dueFrom !== filters.dueFrom && set({ dueFrom })} />
             </div>
             <div>
               <label htmlFor={toId} className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
                 To
               </label>
-              <input
-                id={toId}
-                type="date"
-                value={filters.dueTo}
-                min={filters.dueFrom || undefined}
-                onChange={(e) => set({ dueTo: e.target.value })}
-                className={`${inputBase} w-full`}
-              />
+              <DateField id={toId} value={filters.dueTo} min={filters.dueFrom || undefined} onChange={(dueTo) => dueTo !== filters.dueTo && set({ dueTo })} />
             </div>
           </div>
         </FilterMenu>
 
-        <FilterMenu label="Documents" selectedCount={docsCount} onClear={() => set({ docs: '' })}>
+        <FilterMenu label="Documents" selectedCount={docsCount} selectedLabels={docsLabels} onClear={() => set({ docs: '' })}>
           <fieldset>
             <legend className="sr-only">Supporting documents</legend>
             {[
@@ -247,15 +279,15 @@ export default function RegulationFilterBar({ filters, onChange, options, result
           </fieldset>
         </FilterMenu>
 
-        {activeCount > 0 && (
-          <button
-            type="button"
-            onClick={() => onChange({ ...EMPTY_FILTERS })}
-            className="text-xs px-2 py-1.5 text-brand-teal dark:text-teal-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal rounded-md"
-          >
-            Clear all
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => onChange({ ...EMPTY_FILTERS })}
+          disabled={activeCount === 0}
+          className="text-xs px-2 py-1.5 font-medium text-brand-teal dark:text-teal-300 hover:underline disabled:no-underline disabled:cursor-not-allowed disabled:text-text-tertiary dark:disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal rounded-md"
+        >
+          Clear all
+          <span className="sr-only">{activeCount === 0 ? ' (no filters set)' : ' filters'}</span>
+        </button>
 
         <div
           className="text-label text-text-tertiary dark:text-slate-300 ml-auto whitespace-nowrap"

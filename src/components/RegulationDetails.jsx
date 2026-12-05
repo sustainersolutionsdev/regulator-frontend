@@ -21,6 +21,7 @@ import { downloadRegulationDocument, RegulationApiError } from '../api/regulatio
 import { formatTimestamp, visibleDocuments } from '../utils/dashboardTable';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
 import CountryFlag from './CountryFlag';
+import { countriesOf, includesUSA, joinList, regionsOf, statesOf } from '../utils/locations';
 import ErrorBanner from './ErrorBanner';
 
 function Field({ label, children }) {
@@ -60,6 +61,10 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
     }
   };
 
+  // v0.13.0: lists (tasks 1-2)
+  const countries = countriesOf(reg);
+  const states = statesOf(reg);
+
   return (
     <div className="text-left">
       <h3 id={headingId} className="text-body font-semibold text-text-primary dark:text-white leading-snug pr-6">
@@ -73,16 +78,17 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
         <Field label="Due">{due ? formatDueDate(due) : 'Not set'}</Field>
         <Field label="Domain">{reg.domain || 'Not specified'}</Field>
         <Field label="Country">
-          {reg.country ? (
-            <span className="inline-flex items-center gap-1.5">
-              <CountryFlag country={reg.country} />
-              {reg.country}
+          {countries.length ? (
+            <span className="inline-flex items-center gap-1.5 flex-wrap">
+              <CountryFlag country={countries} />
+              {joinList(countries)}
             </span>
           ) : (
             'Not specified'
           )}
         </Field>
-        <Field label="Region">{reg.region || 'Not specified'}</Field>
+        {(states.length > 0 || includesUSA(countries)) && <Field label="State">{joinList(states)}</Field>}
+        <Field label="Region">{joinList(regionsOf(reg))}</Field>
         <Field label="Business Units">{buLabels.join(', ') || 'None'}</Field>
         <Field label="Added">{formatTimestamp(reg.createdAt) || 'Unknown'}</Field>
         <Field label="Last updated">{formatTimestamp(reg.lastUpdated) || 'Unknown'}</Field>

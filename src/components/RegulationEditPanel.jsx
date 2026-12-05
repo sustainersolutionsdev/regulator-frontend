@@ -3,6 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import { addRegulationDocument, updateRegulation, removeRegulation, RegulationApiError } from '../api/regulationsApi';
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
+import DateField from './DateField';
+import { SHOW_ROADMAP_DASHBOARD_OPTION } from '../constants/features';
+import StateSelect from './StateSelect';
+import CountrySelect from './CountrySelect';
+import { countriesOf, includesUSA, locationPayload, regionsOf, statesOf } from '../utils/locations';
 import FilePicker from './FilePicker';
 import { documentProblem } from '../constants/documents';
 import ErrorBanner from './ErrorBanner';
@@ -48,8 +53,10 @@ function initialForm(reg) {
     abbreviatedTitle: reg.abbreviatedTitle || '',
     dueDate: (reg.dueDate || '').slice(0, 10),
     domain: reg.domain || '',
-    country: reg.country || '',
-    region: reg.region || '',
+    // v0.13.0: lists (tasks 1-2)
+    countries: countriesOf(reg),
+    regions: regionsOf(reg),
+    states: statesOf(reg),
     businessUnitIds: [...(reg.businessUnitIds || [])],
     notes: reg.notes || '',
     addToRoadmapDashboard: reg.addToRoadmapDashboard === true,
@@ -63,8 +70,6 @@ function changedFields(original, form) {
     abbreviatedTitle: 'abbreviated_title',
     dueDate: 'due_date',
     domain: 'domain',
-    country: 'country',
-    region: 'region',
     notes: 'notes',
     addToRoadmapDashboard: 'add_to_roadmap_dashboard',
   };
@@ -73,9 +78,13 @@ function changedFields(original, form) {
     const next = typeof form[key] === 'string' ? form[key].trim() : form[key];
     if (next !== original[key]) out[apiKey] = next;
   }
-  const a = [...original.businessUnitIds].sort().join('|');
-  const b = [...form.businessUnitIds].sort().join('|');
-  if (a !== b) out.business_unit_ids = form.businessUnitIds;
+  const same = (x, y) => [...x].map((v) => v.toLowerCase()).sort().join('|') === [...y].map((v) => v.toLowerCase()).sort().join('|');
+  if (!same(original.businessUnitIds, form.businessUnitIds)) out.business_unit_ids = form.businessUnitIds;
+  // v0.13.0: the three lists go together when any of them changed (states
+  // are dropped when the USA is no longer a country).
+  const before = locationPayload(original);
+  const after = locationPayload(form);
+  if (['regions', 'states', 'countries'].some((k) => !same(before[k], after[k]))) Object.assign(out, after);
   return out;
 }
 
@@ -90,6 +99,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
     due: useId(),
     domain: useId(),
     country: useId(),
+    state: useId(),
     region: useId(),
     notes: useId(),
     docs: useId(),
@@ -98,6 +108,8 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
   const [original] = useState(() => initialForm(regulation));
   const [form, setForm] = useState(() => initialForm(regulation));
   const [saving, setSaving] = useState(false);
+  const [dueOk, setDueOk] = useState(true);
+  const [showDueError, setShowDueError] = useState(false);
   const [error, setError] = useState(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [docs, setDocs] = useState(() => (regulation.documents || []).filter((d) => !d.hidden));
@@ -159,6 +171,12 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
   const handleSave = async (e) => {
     e.preventDefault();
     setError(null);
+    if (!dueOk || !form.dueDate) {
+      // v0.13.0 (task 3): say why, next to the field.
+      setShowDueError(true);
+      document.getElementById(ids.due)?.focus();
+      return;
+    }
     if (!form.domain.trim()) {
       setError('Select a domain, or choose Other and name it.');
       return;
@@ -250,13 +268,13 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor={ids.due} className={fieldLabel}>Due date *</label>
-              <input
+              <DateField
                 id={ids.due}
-                type="date"
                 value={form.dueDate}
-                onChange={(e) => set({ dueDate: e.target.value })}
+                onChange={(dueDate) => set({ dueDate })}
+                onValidityChange={setDueOk}
+                showError={showDueError}
                 required
-                className={`${fieldInput} dark:[color-scheme:dark]`}
               />
             </div>
             <div>
@@ -268,17 +286,18 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor={ids.country} className={fieldLabel}>Country</label>
-              <input
-                id={ids.country}
-                value={form.country}
-                onChange={(e) => set({ country: e.target.value })}
-                className={fieldInput}
-              />
+              <CountrySelect id={ids.country} value={form.countries} onChange={(countries) => set({ countries })} />
             </div>
             <div>
               <label htmlFor={ids.region} className={fieldLabel}>Region</label>
-              <RegionSelect id={ids.region} country={form.country} value={form.region} onChange={(region) => set({ region })} />
+              <RegionSelect id={ids.region} value={form.regions} onChange={(regions) => set({ regions })} />
             </div>
+            {includesUSA(form.countries) && (
+              <div className="col-span-2">
+                <label htmlFor={ids.state} className={fieldLabel}>State</label>
+                <StateSelect id={ids.state} value={form.states} onChange={(states) => set({ states })} />
+              </div>
+            )}
           </div>
 
           <fieldset>
@@ -309,6 +328,8 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
             />
           </div>
 
+          {/* v0.13.0 (task 11; T074, DL-16): hidden; constants/features.js turns it back on. */}
+          {SHOW_ROADMAP_DASHBOARD_OPTION && (
           <fieldset>
             <legend className={fieldLabel}>Add to Roadmap and Dashboard</legend>
             <div className="flex gap-4">
@@ -331,6 +352,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
               </p>
             )}
           </fieldset>
+          )}
 
           <div>
             <p className={fieldLabel}>Supporting documents</p>
@@ -364,9 +386,9 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
         <footer className="px-5 py-4 border-t border-border-default dark:border-border-dark space-y-3">
           {confirmingRemove ? (
             <div role="group" aria-labelledby={confirmId} className="rounded-md border border-status-action-border bg-status-action-bg px-3 py-2.5 space-y-2">
-              <p id={confirmId} className="text-body text-red-700">
-                Remove this regulation? It disappears from the Roadmap, calendar and Dashboard. The record and its
-                history are kept and it can be restored.
+              {/* v0.13.0 (task 8; November feedback 10): the Business Owner's wording. */}
+              <p id={confirmId} className="text-body text-red-700 dark:text-red-300">
+                Do you want to remove the regulation from the Roadmap and the Dashboard and archive it?
               </p>
               <div className="flex gap-2">
                 <button

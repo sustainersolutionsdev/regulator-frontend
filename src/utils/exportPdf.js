@@ -69,12 +69,13 @@ function columnsFor(model) {
       { key: 'regulation', header: 'Regulation', width: 44, value: regulationText },
       { key: 'unit', header: 'Business unit', width: 26, value: (r) => pdfSafe(r.unit) },
       { key: 'status', header: 'Status', width: 30, status: (r) => [{ cell: r.status }] },
-      { key: 'explanation', header: 'Explanation', width: 52, value: (r) => orDash(r.status.note) },
+      { key: 'explanation', header: 'Explanation', width: 46, value: (r) => orDash(r.status.note) },
       { key: 'due', header: 'Due date', width: 23, value: (r) => formatDay(r.dueDate) || DASH },
       { key: 'domain', header: 'Domain', width: 21, value: (r) => orDash(r.domain) },
       { key: 'country', header: 'Country', width: 16, value: (r) => orDash(r.country) },
       { key: 'region', header: 'Region', width: 18, value: (r) => orDash(r.region) },
-      { key: 'notes', header: 'Notes', width: 37, value: (r) => orDash(r.notes) },
+      { key: 'state', header: 'State', width: 16, value: (r) => orDash(r.state) },
+      { key: 'notes', header: 'Notes', width: 27, value: (r) => orDash(r.notes) },
       { key: 'docs', header: 'Docs', width: 12, value: (r) => String(r.documents.length), align: 'center' },
     ];
   }
@@ -84,13 +85,14 @@ function columnsFor(model) {
     { key: 'domain', header: 'Domain', width: 23, value: (r) => orDash(r.domain) },
     { key: 'country', header: 'Country', width: 16, value: (r) => orDash(r.country) },
     { key: 'region', header: 'Region', width: 18, value: (r) => orDash(r.region) },
+    { key: 'state', header: 'State', width: 16, value: (r) => orDash(r.state) },
     {
       key: 'status',
       header: 'Status by Business Unit',
-      width: 68,
+      width: 64,
       status: (r) => r.unitStatuses.map((u) => ({ cell: u.cell, prefix: `${u.unit}: ` })),
     },
-    { key: 'notes', header: 'Notes', width: 47, value: (r) => orDash(r.notes) },
+    { key: 'notes', header: 'Notes', width: 35, value: (r) => orDash(r.notes) },
     { key: 'docs', header: 'Docs', width: 12, value: (r) => String(r.documents.length), align: 'center' },
     { key: 'updated', header: 'Last updated', width: 22, value: (r) => formatDay(r.lastUpdated) || DASH },
   ];

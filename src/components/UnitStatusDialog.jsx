@@ -16,6 +16,11 @@
  *    stay on record.
  *
  * The server enforces every rule again; refusals show in the ErrorBanner.
+ *
+ * v0.13.0 (task 9; November feedback 11b, 11c): after a successful save the
+ * pop-up closes and the page announces "Saved" (onSaved); a failed save keeps
+ * it open with the error. The "saved together with your name..." line under
+ * the note is gone.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -71,7 +76,7 @@ function StatusChange({ entry }) {
   );
 }
 
-export default function UnitStatusDialog({ regulation, bu, label, people, onClose, onChanged }) {
+export default function UnitStatusDialog({ regulation, bu, label, people, onClose, onChanged, onSaved }) {
   const { idToken, claims } = useAuth();
   const isAdminOrSme = claims?.role === 'admin' || claims?.role === 'sme';
   const dialogRef = useRef(null);
@@ -83,7 +88,7 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
 
   const current = unitEntry(regulation, bu);
   const knownStatus = Object.prototype.hasOwnProperty.call(STATUS_META, current.status) ? current.status : '';
-  const [savedStatus, setSavedStatus] = useState(knownStatus);
+  const savedStatus = knownStatus; // v0.13.0: the pop-up closes after a save, so this never changes while open
   const [status, setStatus] = useState(knownStatus);
   const [note, setNote] = useState('');
   const [file, setFile] = useState(null);
@@ -171,14 +176,12 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
       if (statusChanged) parts.push(`status ${statusLabel(status || null)}`);
       if (text) parts.push('note');
       if (file) parts.push(`"${file.name}"`);
-      setNotice(`Saved for ${label}: ${parts.join(', ')}.`);
-      setSavedStatus(status);
-      setNote('');
-      clearFile();
-      refresh();
+      onChanged();
+      // Task 9: close and let the page say it was saved.
+      onSaved?.(`Saved for ${label}: ${parts.join(', ')}.`);
+      onClose();
     } catch (err) {
       setError(errorText(err, 'Failed to save.'));
-    } finally {
       setSaving(false);
     }
   };
@@ -308,8 +311,7 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                 className="w-full text-body bg-surface-page dark:bg-surface-muted-dark border border-border-default dark:border-border-dark rounded-md px-3 py-2 text-text-primary dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-teal"
               />
               <p id={noteHintId} className="mt-1 text-xs text-text-secondary dark:text-slate-300">
-                Status, note and document are saved together with your name and the time. Everyone in your company
-                can see them. Notes can&rsquo;t be edited later. {note.trim().length}/{NOTE_MAX.toLocaleString()}
+                Notes can&rsquo;t be edited later. {note.trim().length}/{NOTE_MAX.toLocaleString()}
               </p>
             </div>
 
@@ -390,7 +392,7 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                     </div>
                     {isAdminOrSme && confirmHide === doc.key && (
                       <div role="group" aria-label={`Confirm removing ${doc.fileName}`} className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-red-700 dark:text-red-300 flex-1">Remove it from the Dashboard? The file is kept and can be restored.</span>
+                        <span className="text-xs text-red-700 dark:text-red-300 flex-1">Do you want to remove the document and archive it?</span>
                         <button type="button" onClick={() => hide(doc)} className={smallButton}>Confirm remove</button>
                         <button type="button" onClick={() => setConfirmHide(null)} className={smallButton}>Cancel</button>
                       </div>

@@ -1,20 +1,15 @@
 /**
- * Region options for regulation forms (Srinivas, testing feedback Oct 26).
- * "Other" is added by the field itself (OptionCombobox), so it isn't listed
- * here. When the Country is the United States, the US states (and DC) are
- * offered as well (Srinivas, Oct 24 US, item 3).
+ * Region and State options for regulation forms.
+ *
+ * v0.13.0 (decision register v1.9, note on DL-14; November feedback 16b, 19,
+ * 25b, 27a): Region is a list of continents, several may be chosen, and
+ * "Other" with a typed name is added by the field itself (OptionCombobox).
+ * The US states are no longer regions: they are the separate State field,
+ * shown only when the countries include the USA.
+ *
+ * Keep the same as the backend's core/locations.py.
  */
-export const REGION_OPTIONS = [
-  'APJ',
-  'EU',
-  'EMEA',
-  'Americas',
-  'North America',
-  'Latin America',
-  'Asia',
-  'Europe',
-  'UK',
-];
+export const REGION_OPTIONS = ['North America', 'South America', 'Europe', 'Asia', 'Africa'];
 
 export const US_STATES = [
   'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware',

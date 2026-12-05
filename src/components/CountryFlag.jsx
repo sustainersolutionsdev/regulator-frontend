@@ -1,6 +1,6 @@
 /**
- * CountryFlag - small flag(s) for the free-text Country field (Oct 24
- * meeting, item 9).
+ * CountryFlag - small flag(s) for the Country field (Oct 24 meeting,
+ * item 9). `country` is one name, or (v0.13.0) the list of countries.
  *
  * SVG flags from flag-icons (MIT), because Windows does not draw flag emoji.
  * Each flag is its own small file, downloaded only when a regulation from that
@@ -25,12 +25,13 @@ const URL_BY_CODE = Object.fromEntries(
 export default function CountryFlag({ country, labelled = false, className = '' }) {
   const codes = countryCodes(country).filter((code) => URL_BY_CODE[code]);
   if (codes.length === 0) return null;
+  const name = Array.isArray(country) ? country.join(', ') : country;
 
   return (
     <span
       className={`inline-flex flex-none items-center gap-0.5 ${className}`}
-      {...(labelled ? { role: 'img', 'aria-label': `Country: ${country}` } : { 'aria-hidden': 'true' })}
-      title={country}
+      {...(labelled ? { role: 'img', 'aria-label': `Country: ${name}` } : { 'aria-hidden': 'true' })}
+      title={name}
     >
       {codes.map((code) => (
         <img

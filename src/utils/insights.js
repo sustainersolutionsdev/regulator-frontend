@@ -11,6 +11,8 @@
  *  - With a Business Unit filter, only the selected units count.
  *  - The time range filters by due date (DL-18 point 2).
  * Blank Domain / Country / Region is shown as "Not specified".
+ * v0.13.0: Country and Region are lists; a regulation is counted once for
+ * each of its values, so those charts can add up to more than the total.
  *
  * T077 adds two status views, counted the same way (once per Business Unit):
  *  - byQuarter: statuses by the due date's quarter ("No due date" last);
@@ -39,6 +41,12 @@ function tally(items) {
 function field(reg, name) {
   const v = String(reg[name] ?? '').trim();
   return v || 'Not specified';
+}
+
+/** v0.13.0: one label per value of a list field, or "Not specified". */
+function each(reg, name) {
+  const values = [...new Set((Array.isArray(reg[name]) ? reg[name] : []).map((v) => String(v ?? '').trim()).filter(Boolean))];
+  return values.length ? values : ['Not specified'];
 }
 
 /**
@@ -79,8 +87,10 @@ export function buildInsights(regulations, businessUnits, filters) {
   const unitStatuses = Object.values(statusCounts).reduce((a, b) => a + b, 0);
 
   const byDomain = tally(scoped.map((r) => field(r, 'domain')));
-  const byRegion = tally(scoped.map((r) => field(r, 'region')));
-  const byCountry = tally(scoped.map((r) => field(r, 'country')));
+  // v0.13.0: a regulation counts once for each of its regions / countries,
+  // so these can add up to more than the number of regulations.
+  const byRegion = tally(scoped.flatMap((r) => each(r, 'regions')));
+  const byCountry = tally(scoped.flatMap((r) => each(r, 'countries')));
   const byUnit = tally(unitCodes.map((code) => labelByCode[code] || code));
 
   return {

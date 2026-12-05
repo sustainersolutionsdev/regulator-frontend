@@ -1,6 +1,8 @@
 /**
- * countries.js - turns the free-text Country field into flag codes
- * (Oct 24 meeting, item 9).
+ * countries.js - turns country names into flag codes (Oct 24 meeting,
+ * item 9). From v0.13.0 the Country field is a list from the standard
+ * country list (constants/countryList.js; "USA" for the United States), and
+ * countryCodes() also takes that list.
  *
  * Country is free text on the Add Regulation form, so people write "USA",
  * "United States", "U.S.", "France" or "EU". Names come from the browser's
@@ -12,7 +14,16 @@
  * one flag each, up to MAX_FLAGS.
  */
 
+import { COUNTRIES } from '../constants/countryList';
+
 export const MAX_FLAGS = 3;
+
+/** v0.13.0: a name, code or short form -> its name on the standard list ("United States" -> "USA"), or null. */
+export function countryName(value) {
+  const code = countryCode(value);
+  const hit = code && COUNTRIES.find(([c]) => c === code);
+  return hit ? hit[1] : null;
+}
 
 const ALIASES = {
   usa: 'us',
@@ -114,8 +125,17 @@ export function countryCode(value) {
   return null;
 }
 
-/** The Country field -> up to MAX_FLAGS distinct flag codes, in the order written. */
+/** The Country field (a list, or text) -> up to MAX_FLAGS distinct flag codes, in order. */
 export function countryCodes(value) {
+  if (Array.isArray(value)) {
+    const codes = [];
+    for (const name of value) {
+      const code = countryCode(name);
+      if (code && !codes.includes(code)) codes.push(code);
+      if (codes.length === MAX_FLAGS) break;
+    }
+    return codes;
+  }
   const parts = String(value ?? '')
     .split(/\s*(?:,|\/|;|&|\band\b|\+)\s*/i)
     .filter(Boolean);
