@@ -5,9 +5,10 @@
  * summary, so the wording never differs between the screens.
  *
  * As approved in the example summaries doc (Nov 10):
- *  - the 3-line short version first, with More for the full summary:
+ *  - the 3-line short version first, then the full summary:
  *    Regulation, Documents and notes, Status across Business Units (colour
- *    and status name, with the unit's contacts), Actions needed;
+ *    and status name, with the unit's contacts), Actions needed. v0.13.0
+ *    (DL-26): all of it shows at once; there is no More button;
  *  - an "AI-generated" tag and the time it was generated;
  *  - Close and Copy (Copy takes the full summary plus the disclaimer);
  *  - Generate Slides (second drop): the summary as a .pptx, built in the browser;
@@ -27,8 +28,6 @@ import StatusSwatch from './StatusSwatch';
 import { generatedText, summaryToText } from '../utils/summaryText';
 
 const sectionLabel = 'text-label uppercase text-text-tertiary dark:text-slate-300';
-const linkButton =
-  'text-xs font-semibold text-brand-teal dark:text-teal-300 underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal rounded';
 
 function Contacts({ contacts }) {
   if (!contacts || contacts.length === 0) return null;
@@ -58,10 +57,8 @@ export default function AiSummaryDialog({ regulation, onClose }) {
   const { idToken } = useAuth();
   const dialogRef = useRef(null);
   const titleId = useId();
-  const fullId = useId();
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
-  const [expanded, setExpanded] = useState(false);
   const [copyNote, setCopyNote] = useState('');
   const [slidesBusy, setSlidesBusy] = useState(false);
 
@@ -97,7 +94,7 @@ export default function AiSummaryDialog({ regulation, onClose }) {
       await navigator.clipboard.writeText(summaryToText(summary, regulation));
       setCopyNote('Copied the full summary, with the disclaimer.');
     } catch {
-      setCopyNote('Copy didn’t work here. Open More, select the text and copy it instead.');
+      setCopyNote('Copy didn’t work here. Select the summary text and copy it instead.');
     }
   };
 
@@ -166,12 +163,7 @@ export default function AiSummaryDialog({ regulation, onClose }) {
             <>
               <p className="text-body text-text-primary dark:text-slate-100">{summary.short}</p>
 
-              {!expanded ? (
-                <button type="button" onClick={() => setExpanded(true)} aria-expanded="false" aria-controls={fullId} className={linkButton}>
-                  More
-                </button>
-              ) : (
-                <div id={fullId} className="space-y-4">
+              <div className="space-y-4">
                   <section className="space-y-1">
                     <h3 className={sectionLabel}>Regulation</h3>
                     <p className="text-body">{summary.regulation}</p>
@@ -216,12 +208,7 @@ export default function AiSummaryDialog({ regulation, onClose }) {
                       </ul>
                     )}
                   </section>
-
-                  <button type="button" onClick={() => setExpanded(false)} aria-expanded="true" aria-controls={fullId} className={linkButton}>
-                    Less
-                  </button>
                 </div>
-              )}
 
               {when && <p className="text-xs text-text-secondary dark:text-slate-300">Generated {when}.</p>}
             </>

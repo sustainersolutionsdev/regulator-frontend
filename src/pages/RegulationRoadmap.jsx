@@ -5,6 +5,8 @@ import { fetchRegulations, RegulationApiError } from '../api/regulationsApi';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import ErrorBanner from '../components/ErrorBanner';
 import RegulationFilterBar from '../components/RegulationFilterBar';
+import { WINDOW_OPTIONS, windowFromParams, writeWindow } from '../utils/roadmapView';
+import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
 import RegulationEditPanel from '../components/RegulationEditPanel';
 import RegulationPopover from '../components/RegulationPopover';
@@ -66,8 +68,6 @@ import {
  * (reused by the Dashboard, T019) and live in the URL query string.
  */
 
-const WINDOW_OPTIONS = [2, 4, 6, 10];
-const DEFAULT_WINDOW_YEARS = 4; // FR-1.1
 
 function displayName(reg) {
   return (reg.abbreviatedTitle || '').trim() || reg.title;
@@ -189,8 +189,6 @@ export default function RegulationRoadmap() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  const [years, setYears] = useState(DEFAULT_WINDOW_YEARS);
-  const [startYear, setStartYear] = useState(thisYear);
   // The open pop-up: { id, anchor (the name or marker that opened it), pinned }.
   const [open, setOpen] = useState(null);
   const closeTimer = useRef(null);
@@ -207,6 +205,17 @@ export default function RegulationRoadmap() {
       setSearchParams((prev) => writeFiltersToSearchParams(next, prev), { replace }),
     [setSearchParams]
   );
+
+  // v0.13.0 (task 5): the window lives in the URL too (?years=6&from=2025), so
+  // it is saved with the filters and the Roadmap reopens as it was left.
+  const { years, startYear } = windowFromParams(searchParams, thisYear);
+  const setWindow = (patch) =>
+    setSearchParams((prev) => writeWindow(prev, { ...windowFromParams(prev, thisYear), ...patch }, thisYear), {
+      replace: true,
+    });
+  const setYears = (n) => setWindow({ years: n });
+  const setStartYear = (y) => setWindow({ startYear: y });
+  useSavedRoadmapView(idToken, 'timeline', searchParams, setSearchParams);
 
   // State is only set inside the promise callbacks (never synchronously in
   // the effect body), which is what react-hooks/set-state-in-effect requires.
@@ -333,7 +342,7 @@ export default function RegulationRoadmap() {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setStartYear((y) => y - 1)}
+            onClick={() => setStartYear(startYear - 1)}
             aria-label="Show one year earlier"
             className="text-xs px-2.5 py-1.5 rounded-md border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 hover:border-brand-teal hover:text-brand-teal dark:hover:border-teal-300 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
           >
@@ -344,7 +353,7 @@ export default function RegulationRoadmap() {
           </span>
           <button
             type="button"
-            onClick={() => setStartYear((y) => y + 1)}
+            onClick={() => setStartYear(startYear + 1)}
             aria-label="Show one year later"
             className="text-xs px-2.5 py-1.5 rounded-md border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 hover:border-brand-teal hover:text-brand-teal dark:hover:border-teal-300 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
           >

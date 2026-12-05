@@ -17,7 +17,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import { createRegulation, isPossibleDuplicate, uploadRegulationDocument, RegulationApiError } from '../api/regulationsApi';
-import { checkDuplicates } from '../api/aiApi';
+import { checkDuplicates, fetchAiStatus } from '../api/aiApi';
+import { SHOW_ROADMAP_DASHBOARD_OPTION } from '../constants/features';
 import ErrorBanner from './ErrorBanner';
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
@@ -78,6 +79,20 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [suggestKey, setSuggestKey] = useState(0);
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
+  // v0.13.0 (task 11; T082, DL-27): "Suggest fields" shows only when the server has it on.
+  const [suggestOn, setSuggestOn] = useState(false);
+  useEffect(() => {
+    if (!idToken) return undefined;
+    let cancelled = false;
+    fetchAiStatus(idToken)
+      .then((s) => {
+        if (!cancelled) setSuggestOn(s?.suggestFields === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [idToken]);
 
   useEffect(() => {
     if (!idToken) return;
@@ -255,7 +270,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
-      <FieldSuggestions key={suggestKey} onUse={applySuggestion} />
+      {suggestOn && <FieldSuggestions key={suggestKey} onUse={applySuggestion} />}
 
       <div>
         <label htmlFor="reg_title" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
@@ -368,7 +383,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
           Upload Documents <span className="normal-case text-text-tertiary dark:text-slate-300">(optional)</span>
         </label>
         <FilePicker id="reg_documents" onFiles={handleFiles} busy={uploading} />
-        <p role="status" className="sr-only">{uploading ? 'Uploadingâ€¦' : ''}</p>
+        <p role="status" className="sr-only">{uploading ? 'Uploading…' : ''}</p>
         <ErrorBanner message={uploadError} />
         {uploadedDocs.length > 0 && (
           <ul className="mt-2 space-y-1">
@@ -389,6 +404,8 @@ export default function AddRegulationForm({ onRegulationAdded }) {
         )}
       </div>
 
+      {/* v0.13.0 (task 11; T074, DL-16): hidden; saved as Yes. constants/features.js turns it back on. */}
+      {SHOW_ROADMAP_DASHBOARD_OPTION && (
       <fieldset>
         <legend className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
           Add to Roadmap and Dashboard
@@ -416,13 +433,14 @@ export default function AddRegulationForm({ onRegulationAdded }) {
           </label>
         </div>
       </fieldset>
+      )}
 
       <button
         type="submit"
         disabled={busy}
         className="bg-brand-teal text-white rounded-md px-4 py-2 text-body font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2"
       >
-        {checking ? 'Checking for duplicatesâ€¦' : submitting ? 'Saving...' : 'Add Regulation'}
+        {checking ? 'Checking for duplicates…' : submitting ? 'Saving...' : 'Add Regulation'}
       </button>
       <p role="status" className="sr-only">{checking ? 'Checking whether this regulation is already in Regulator.' : ''}</p>
 

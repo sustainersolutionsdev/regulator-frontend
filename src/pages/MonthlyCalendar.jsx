@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { fetchRegulations, RegulationApiError } from '../api/regulationsApi';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import ErrorBanner from '../components/ErrorBanner';
+import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
 import RegulationEditPanel from '../components/RegulationEditPanel';
 import RegulationDetails from '../components/RegulationDetails';
@@ -170,6 +171,8 @@ export default function MonthlyCalendar() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const { year, monthIndex } = monthFromParam(searchParams.get('month'), today);
+  // v0.13.0 (task 5): saved with the Roadmap view, so the Roadmap can reopen here.
+  useSavedRoadmapView(idToken, 'calendar', searchParams, setSearchParams);
 
   // State is only set inside the promise callbacks (react-hooks/set-state-in-effect).
   useEffect(() => {

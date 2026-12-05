@@ -4,6 +4,7 @@ import { addRegulationDocument, updateRegulation, removeRegulation, RegulationAp
 import DomainSelect from './DomainSelect';
 import RegionSelect from './RegionSelect';
 import DateField from './DateField';
+import { SHOW_ROADMAP_DASHBOARD_OPTION } from '../constants/features';
 import StateSelect from './StateSelect';
 import CountrySelect from './CountrySelect';
 import { countriesOf, includesUSA, locationPayload, regionsOf, statesOf } from '../utils/locations';
@@ -327,6 +328,8 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
             />
           </div>
 
+          {/* v0.13.0 (task 11; T074, DL-16): hidden; constants/features.js turns it back on. */}
+          {SHOW_ROADMAP_DASHBOARD_OPTION && (
           <fieldset>
             <legend className={fieldLabel}>Add to Roadmap and Dashboard</legend>
             <div className="flex gap-4">
@@ -349,6 +352,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
               </p>
             )}
           </fieldset>
+          )}
 
           <div>
             <p className={fieldLabel}>Supporting documents</p>
@@ -382,9 +386,9 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
         <footer className="px-5 py-4 border-t border-border-default dark:border-border-dark space-y-3">
           {confirmingRemove ? (
             <div role="group" aria-labelledby={confirmId} className="rounded-md border border-status-action-border bg-status-action-bg px-3 py-2.5 space-y-2">
-              <p id={confirmId} className="text-body text-red-700">
-                Remove this regulation? It disappears from the Roadmap, calendar and Dashboard. The record and its
-                history are kept and it can be restored.
+              {/* v0.13.0 (task 8; November feedback 10): the Business Owner's wording. */}
+              <p id={confirmId} className="text-body text-red-700 dark:text-red-300">
+                Do you want to remove the regulation from the Roadmap and the Dashboard and archive it?
               </p>
               <div className="flex gap-2">
                 <button

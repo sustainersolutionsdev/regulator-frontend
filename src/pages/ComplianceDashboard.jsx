@@ -549,10 +549,29 @@ export default function ComplianceDashboard() {
 
   const openReg = open ? onDashboard.find((r) => r.id === open.id) : null;
   const dialogReg = unitDialog ? onDashboard.find((r) => r.id === unitDialog.id) : null;
+
+  // v0.13.0 (task 9): the status pop-up closes on save; this says "Saved".
+  const [savedNote, setSavedNote] = useState('');
+  const savedTimer = useRef(null);
+  const showSaved = (text) => {
+    clearTimeout(savedTimer.current);
+    setSavedNote(text);
+    savedTimer.current = setTimeout(() => setSavedNote(''), 6000);
+  };
+  useEffect(() => () => clearTimeout(savedTimer.current), []);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   return (
     <div className="space-y-4">
+      {/* Task 9: always in the page, so screen readers announce the message when it appears. */}
+      <div role="status" aria-live="polite" className="fixed bottom-4 right-4 z-50 pointer-events-none">
+        {savedNote && (
+          <p className="pointer-events-auto rounded-md px-4 py-2.5 text-body shadow-lg border border-status-compliant-border bg-status-compliant-bg text-green-800 dark:bg-green-900/80 dark:text-green-200 dark:border-green-700">
+            <span aria-hidden="true" className="mr-1.5">✓</span>
+            {savedNote}
+          </p>
+        )}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <ViewSwitch view={view} onChange={setView} />
@@ -628,8 +647,7 @@ export default function ComplianceDashboard() {
 
         {!loading && !loadError && onDashboard.length === 0 && (
           <p className="p-10 text-center text-body text-text-tertiary dark:text-slate-400">
-            No regulations are on the Dashboard yet. A regulation appears here when it is saved with
-            &ldquo;Add to Roadmap and Dashboard&rdquo; set to Yes.
+            No regulations are on the Dashboard yet.
           </p>
         )}
 
@@ -815,6 +833,7 @@ export default function ComplianceDashboard() {
           people={people}
           onClose={() => setUnitDialog(null)}
           onChanged={reload}
+          onSaved={showSaved}
         />
       )}
     </div>

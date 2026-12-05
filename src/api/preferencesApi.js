@@ -27,3 +27,15 @@ export async function saveEmailAlerts(idToken, enabled) {
   const res = await apiRequest('/me/email-alerts', { method: 'PUT', idToken, body: { enabled } });
   return res.enabled !== false;
 }
+
+// v0.13.0 (task 5; F3): the Roadmap opens as each person last left it -
+// filters, window and screen (timeline or calendar) - on any computer
+// (GET/PUT /me/roadmap-view), like the Dashboard.
+export async function fetchRoadmapView(idToken) {
+  const res = await apiRequest('/me/roadmap-view', { idToken });
+  return res.view || '';
+}
+
+export function saveRoadmapView(idToken, view) {
+  return apiRequest('/me/roadmap-view', { method: 'PUT', idToken, body: { view } });
+}
