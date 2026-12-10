@@ -9,6 +9,11 @@
  * /me/roadmap-view) is one query string holding both screens' parts plus
  * screen=timeline|calendar, so opening the Roadmap brings back the screen
  * the person was on, and each screen keeps its own settings.
+ *
+ * v0.14.0 (task 2; November feedback 22b): sort=az|za sorts the timeline by
+ * regulation name (the name shown in the row: the abbreviated title when
+ * there is one); absent means by due date. It is a timeline key, so it is
+ * saved with the Roadmap view like the window and filters.
  */
 export const WINDOW_OPTIONS = [2, 4, 6, 10];
 export const DEFAULT_WINDOW_YEARS = 4; // FR-1.1
@@ -58,4 +63,49 @@ export function mergeView(saved, screen, current) {
 
 export function savedScreen(saved) {
   return new URLSearchParams(saved || '').get('screen') === 'calendar' ? 'calendar' : 'timeline';
+}
+
+// --- v0.14.0 (task 2): sort by regulation -----------------------------------------
+
+export const ROADMAP_SORTS = ['due', 'az', 'za'];
+
+const SORT_LABELS = { due: 'by due date', az: 'A to Z', za: 'Z to A' };
+
+export function sortLabel(sort) {
+  return SORT_LABELS[sort] || SORT_LABELS.due;
+}
+
+/** 'due' (default), 'az' or 'za' from the URL. */
+export function sortFromParams(params) {
+  const sort = params.get('sort');
+  return sort === 'az' || sort === 'za' ? sort : 'due';
+}
+
+/** The URL with the sort written in; by due date (the default) is left out. */
+export function writeSort(params, sort) {
+  const next = new URLSearchParams(params);
+  if (sort === 'az' || sort === 'za') next.set('sort', sort);
+  else next.delete('sort');
+  return next;
+}
+
+/** The header cycles: by due date -> A to Z -> Z to A -> by due date. */
+export function nextSort(sort) {
+  return ROADMAP_SORTS[(ROADMAP_SORTS.indexOf(sort) + 1) % ROADMAP_SORTS.length] || 'due';
+}
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/**
+ * The timeline's rows in `sort` order. `rows` arrive in due-date order
+ * (partitionByWindow, related regulations already placed below); 'due'
+ * returns them unchanged. Same names keep their due-date order.
+ */
+export function sortRoadmapRows(rows, sort, nameOf) {
+  if (sort !== 'az' && sort !== 'za') return rows;
+  const dir = sort === 'az' ? 1 : -1;
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => dir * collator.compare(nameOf(a.row) || '', nameOf(b.row) || '') || a.index - b.index)
+    .map(({ row }) => row);
 }

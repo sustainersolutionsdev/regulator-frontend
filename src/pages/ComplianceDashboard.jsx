@@ -48,6 +48,7 @@ import { buildExportModel, exportFileName } from '../utils/dashboardExport';
 import { buildDashboardExcel } from '../utils/exportExcel';
 import { buildDashboardPdf } from '../utils/exportPdf';
 import { saveBlob } from '../utils/saveBlob';
+import { useHoverPopover } from '../utils/useHoverPopover';
 import { regulationsById, relatedLine } from '../utils/relatedOrder';
 
 /**
@@ -359,8 +360,8 @@ export default function ComplianceDashboard() {
   const [reloadKey, setReloadKey] = useState(0);
   const [people, setPeople] = useState({}); // uid -> { name, email } (T064/T065)
   // T064: the open regulation pop-up { id, anchor, pinned }; T065: the open unit pop-up { id, bu }.
-  const [open, setOpen] = useState(null);
-  const closeTimer = useRef(null);
+  // v0.14.0 (task 7): shared rules, with the 400 ms hover delay.
+  const { open, setOpen, hoverOpen, hoverLeave, toggleOpen, closePopover, cancelTimers } = useHoverPopover();
   const [unitDialog, setUnitDialog] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
   const [editing, setEditing] = useState(null); // v0.14.0 (task 1): the regulation in the Edit panel
@@ -527,36 +528,14 @@ export default function ComplianceDashboard() {
   const canEditUnit = useCallback((bu) => isAdminOrSme || myUnits.includes(bu), [isAdminOrSme, myUnits]);
 
   // --- T064: regulation pop-up (same behaviour as the Roadmap) --------------
-  const cancelClose = () => clearTimeout(closeTimer.current);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
-  const hoverOpen = (id, anchor) => {
-    cancelClose();
-    setOpen((o) => (o?.pinned ? o : { id, anchor, pinned: false }));
-  };
-  const hoverLeave = () => {
-    cancelClose();
-    closeTimer.current = setTimeout(() => setOpen((o) => (o && !o.pinned ? null : o)), 200);
-  };
-  const toggleOpen = (id, anchor) => {
-    cancelClose();
-    setOpen((o) => (o?.pinned && o.id === id ? null : { id, anchor, pinned: true }));
-  };
-  const closePopover = useCallback(
-    ({ restoreFocus } = {}) => {
-      clearTimeout(closeTimer.current);
-      if (restoreFocus) open?.anchor?.focus();
-      setOpen(null);
-    },
-    [open]
-  );
   const openUnit = (id, bu) => {
-    clearTimeout(closeTimer.current);
+    cancelTimers();
     setOpen(null);
     setUnitDialog({ id, bu });
   };
   // T029: the AI summary of one regulation (the same stored summary as the Roadmap's).
   const openSummary = (reg) => {
-    clearTimeout(closeTimer.current);
+    cancelTimers();
     setOpen(null);
     setSummaryFor(reg);
   };
@@ -577,7 +556,7 @@ export default function ComplianceDashboard() {
       setLinkedRegId(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [linkedReg]);
+  }, [linkedReg, setOpen]);
 
   const openReg = open ? onDashboard.find((r) => r.id === open.id) : null;
   const dialogReg = unitDialog ? onDashboard.find((r) => r.id === unitDialog.id) : null;
@@ -596,7 +575,7 @@ export default function ComplianceDashboard() {
   // v0.14.0 (task 1): Edit (Admin/SME). The panel returns focus to whatever
   // was focused when it opened, so focus the regulation's name first.
   const openEdit = (reg, from) => {
-    clearTimeout(closeTimer.current);
+    cancelTimers();
     (from || document.querySelector(`[data-reg-trigger="${CSS.escape(reg.id)}"]`))?.focus();
     setOpen(null);
     setEditing(reg);
@@ -849,7 +828,7 @@ export default function ComplianceDashboard() {
             pinned={open.pinned}
             buLabelByCode={buLabelByCode}
             onClose={closePopover}
-            onPointerEnter={cancelClose}
+            onPointerEnter={cancelTimers}
             onPointerLeave={hoverLeave}
             width={420}
             showDashboardLink={false}

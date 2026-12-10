@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchRegulations, RegulationApiError } from '../api/regulationsApi';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import ErrorBanner from '../components/ErrorBanner';
 import RegulationFilterBar from '../components/RegulationFilterBar';
-import { WINDOW_OPTIONS, windowFromParams, writeWindow } from '../utils/roadmapView';
+import {
+  WINDOW_OPTIONS,
+  nextSort,
+  sortFromParams,
+  sortLabel,
+  sortRoadmapRows,
+  windowFromParams,
+  writeSort,
+  writeWindow,
+} from '../utils/roadmapView';
+import { useHoverPopover } from '../utils/useHoverPopover';
 import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
 import { regulationsById, relatedLine } from '../utils/relatedOrder';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
@@ -61,6 +71,16 @@ import {
  * then reloads in place.
  * v0.14.0 (task 4b): a new version sits directly below the earlier one
  * (partitionByWindow); its pop-up says "Related to ...".
+ * v0.14.0 (task 2; November feedback 22b): the Regulation header sorts by
+ * name, A to Z, then Z to A, then back to by due date. The order is shown on
+ * the header and in the list's label, kept in the URL (?sort=az|za) and
+ * saved with the Roadmap view. Related regulations sit together only in the
+ * due-date order.
+ * v0.14.0 (task 6; Nov 29 P1, P2): names show in full, wrapping onto more
+ * lines (the row grows to fit), in a wider name column (NAME_COLUMN); the
+ * year columns get narrower as a result. Bars, dates and the today line are
+ * placed within the timeline part, so they stay aligned. Small screens keep
+ * the sideways scroll. A new version also shows "Related to ..." (task 4b).
  *
  * Each row shows the regulation's name once (Srinivas, Oct 26 feedback,
  * item 2): the abbreviated name when there is one, with the full title on
@@ -73,6 +93,9 @@ import {
  * (reused by the Dashboard, T019) and live in the URL query string.
  */
 
+
+// v0.14.0 (task 6): one width for the header and every row, so the years line up.
+const NAME_COLUMN = 'w-44 sm:w-60 lg:w-80 flex-none';
 
 function displayName(reg) {
   return (reg.abbreviatedTitle || '').trim() || reg.title;
@@ -99,14 +122,16 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
 
   return (
     <li className="flex items-stretch border-t border-border-default dark:border-border-dark">
-      <div className="w-36 sm:w-56 flex-none px-3 py-2.5 border-r border-border-default dark:border-border-dark">
-        <div className="flex items-center gap-1.5">
-          <CountryFlag country={reg.countries || []} labelled />
+      <div className={`${NAME_COLUMN} px-3 py-2.5 border-r border-border-default dark:border-border-dark`}>
+        <div className="flex items-start gap-1.5">
+          <span className="flex-none mt-0.5 empty:hidden">
+            <CountryFlag country={reg.countries || []} labelled />
+          </span>
           <button
             type="button"
             {...triggerProps}
             aria-label={`${reg.title}: details and documents`}
-            className="flex-1 min-w-0 text-left text-body font-semibold text-text-primary dark:text-white truncate rounded hover:text-brand-teal dark:hover:text-teal-300 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+            className="flex-1 min-w-0 text-left text-body font-semibold text-text-primary dark:text-white break-words [overflow-wrap:anywhere] rounded hover:text-brand-teal dark:hover:text-teal-300 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
           >
             {name}
           </button>
@@ -123,6 +148,8 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
             </button>
           )}
         </div>
+        {/* v0.14.0 (task 4b): a new version, placed below the earlier one. */}
+        {relatedText && <p className="mt-0.5 text-xs italic text-text-secondary dark:text-slate-300">{relatedText}</p>}
       </div>
 
       <div className="relative flex-1 min-h-[3.25rem]">
@@ -197,8 +224,8 @@ export default function RegulationRoadmap() {
   const [loadError, setLoadError] = useState(null);
 
   // The open pop-up: { id, anchor (the name or marker that opened it), pinned }.
-  const [open, setOpen] = useState(null);
-  const closeTimer = useRef(null);
+  // v0.14.0 (task 7): shared rules, with the 400 ms hover delay.
+  const { open, hoverOpen, hoverLeave, toggleOpen, closePopover } = useHoverPopover();
   const [editing, setEditing] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
   // Bumping this re-runs the load effect after an edit or removal.
@@ -223,6 +250,11 @@ export default function RegulationRoadmap() {
   const setYears = (n) => setWindow({ years: n });
   const setStartYear = (y) => setWindow({ startYear: y });
   useSavedRoadmapView(idToken, 'timeline', searchParams, setSearchParams);
+
+  // v0.14.0 (task 2): sort by regulation name; 'due' is the default.
+  const sort = sortFromParams(searchParams);
+  const sortName = sortLabel(sort);
+  const cycleSort = () => setSearchParams((prev) => writeSort(prev, nextSort(sortFromParams(prev))), { replace: true });
 
   // State is only set inside the promise callbacks (never synchronously in
   // the effect body), which is what react-hooks/set-state-in-effect requires.
@@ -276,40 +308,17 @@ export default function RegulationRoadmap() {
   const regsById = useMemo(() => regulationsById(regulations), [regulations]);
   const filtersActive = countActiveFilters(filters) > 0;
 
-  const { visible, earlier, later, undated } = useMemo(
+  const { visible: byDueDate, earlier, later, undated } = useMemo(
     () => partitionByWindow(filtered, startYear, years),
     [filtered, startYear, years]
   );
+  const visible = useMemo(() => sortRoadmapRows(byDueDate, sort, displayName), [byDueDate, sort]);
 
   const todayPosition = positionInWindow(new Date(), startYear, years);
   const endYear = startYear + years - 1;
   const yearColumns = Array.from({ length: years }, (_, i) => startYear + i);
 
-  // Hover opens a preview; leaving the regulation and the pop-up closes it
-  // after a short pause, so the pointer can travel between them.
-  const cancelClose = () => clearTimeout(closeTimer.current);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
-  const hoverOpen = (id, anchor) => {
-    cancelClose();
-    setOpen((o) => (o?.pinned ? o : { id, anchor, pinned: false }));
-  };
-  const hoverLeave = () => {
-    cancelClose();
-    closeTimer.current = setTimeout(() => setOpen((o) => (o && !o.pinned ? null : o)), 200);
-  };
-  const toggleOpen = (id, anchor) => {
-    cancelClose();
-    setOpen((o) => (o?.pinned && o.id === id ? null : { id, anchor, pinned: true }));
-  };
-  const closePopover = useCallback(
-    ({ restoreFocus } = {}) => {
-      clearTimeout(closeTimer.current);
-      if (restoreFocus) open?.anchor?.focus();
-      setOpen(null);
-    },
-    [open]
-  );
-
+  // Hover, leave and click rules for the pop-up: utils/useHoverPopover.js.
   const outsideParts = [];
   if (earlier > 0) outsideParts.push(`${earlier} due before ${startYear}`);
   if (later > 0) outsideParts.push(`${later} due after ${endYear}`);
@@ -414,11 +423,25 @@ export default function RegulationRoadmap() {
         {!loading && !loadError && onRoadmap.length > 0 && (
           <div className="overflow-x-auto lg:overflow-visible">
             <div className="min-w-[640px]">
-              <div className="flex items-stretch" aria-hidden="true">
-                <div className="w-36 sm:w-56 flex-none px-3 py-3 border-r border-border-default dark:border-border-dark text-label uppercase text-text-tertiary dark:text-slate-300">
-                  Regulation
+              <div className="flex items-stretch">
+                <div className={`${NAME_COLUMN} px-1.5 py-1.5 border-r border-border-default dark:border-border-dark`}>
+                  {/* v0.14.0 (task 2): sort by regulation (due date -> A to Z -> Z to A). */}
+                  <button
+                    type="button"
+                    onClick={cycleSort}
+                    aria-label={`Regulation, sorted ${sortName}. Sort ${sortLabel(nextSort(sort))}.`}
+                    className="w-full flex items-center gap-1.5 px-1.5 py-1.5 rounded text-left text-label uppercase text-text-tertiary dark:text-slate-300 hover:text-brand-teal dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                  >
+                    <span>Regulation</span>
+                    <span
+                      aria-hidden="true"
+                      className={`normal-case text-xs font-medium ${sort === 'due' ? 'text-text-tertiary dark:text-slate-400' : 'text-brand-teal dark:text-teal-300'}`}
+                    >
+                      {sort === 'az' ? 'A–Z ▲' : sort === 'za' ? 'Z–A ▼' : 'by due date'}
+                    </span>
+                  </button>
                 </div>
-                <div className="relative flex-1 flex">
+                <div className="relative flex-1 flex" aria-hidden="true">
                   {yearColumns.map((yr) => (
                     <div
                       key={yr}
@@ -437,7 +460,7 @@ export default function RegulationRoadmap() {
                     : `No ${filtersActive ? 'matching ' : ''}Roadmap regulations are due between ${startYear} and ${endYear}.`}
                 </p>
               ) : (
-                <ul role="list" aria-label={`Regulations due ${startYear} to ${endYear}, by due date`}>
+                <ul role="list" aria-label={`Regulations due ${startYear} to ${endYear}, ${sortName}`}>
                   {visible.map((reg) => (
                     <RoadmapRow
                       key={reg.id}
