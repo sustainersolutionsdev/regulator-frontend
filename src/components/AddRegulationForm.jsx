@@ -13,6 +13,10 @@
  *    appears even if the check itself failed. If the check can't run at all,
  *    the save goes ahead as before (OPEN-9: the AI never blocks a save).
  *
+ * v0.14.0 (task 4b, DL-27): the save sends the Related ids too, so the new
+ * regulation is linked to the earlier ones (relatedTo) and shown directly
+ * below them on the Roadmap and Dashboard.
+ *
  * v0.14.0 (task 11; Business Owner, Dec 9; M5 test notes): Cancel beside
  * Save returns to the Roadmap. If anything has been entered, it first asks
  * "Discard this regulation?" (Discard / Keep editing; Escape keeps editing).
@@ -87,6 +91,9 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const keepEditingRef = useRef(null);
   const cancelRef = useRef(null);
+  // v0.14.0 (task 4a): the Save button disables itself while the duplicate
+  // check runs, so the box can't hand focus back to it on its own.
+  const submitRef = useRef(null);
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
   // v0.13.0 (task 11; T082, DL-27): "Suggest fields" shows only when the server has it on.
@@ -203,6 +210,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
         documents: uploadedDocs,
         addToRoadmapDashboard,
         confirmedNotDuplicateOf: confirmedIds,
+        relatedTo: (related || []).map((r) => r.id),
       });
       setDuplicateResult(null);
       setLastCreated(result);
@@ -472,6 +480,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button
+          ref={submitRef}
           type="submit"
           disabled={busy}
           className="bg-brand-teal text-white rounded-md px-4 py-2 text-body font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2 dark:focus:ring-offset-slate-900"
@@ -567,7 +576,10 @@ export default function AddRegulationForm({ onRegulationAdded }) {
           unitNames={unitNames}
           saving={submitting}
           onSaveAnyway={(ids) => save(ids, duplicateResult.related)}
-          onClose={() => setDuplicateResult(null)}
+          onClose={() => {
+            setDuplicateResult(null);
+            requestAnimationFrame(() => submitRef.current?.focus());
+          }}
         />
       )}
     </form>

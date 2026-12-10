@@ -10,6 +10,8 @@
  * shift to Feb 28 in US time zones.
  */
 
+import { placeRelatedBelow } from './relatedOrder';
+
 export function parseDueDate(value) {
   if (typeof value !== 'string') return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
@@ -73,5 +75,6 @@ export function partitionByWindow(regulations, startYear, years) {
   }
 
   visible.sort((a, b) => a.due - b.due || (a.title || '').localeCompare(b.title || ''));
-  return { visible, earlier, later, undated };
+  // v0.14.0 (task 4b): a new version sits directly below the earlier one.
+  return { visible: placeRelatedBelow(visible), earlier, later, undated };
 }

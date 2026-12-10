@@ -59,6 +59,7 @@ export default function RegulationPopover({
   width = WIDTH,
   showDashboardLink = true,
   onDocumentRemoved,
+  relatedText,
   children,
 }) {
   const ref = useRef(null);
@@ -127,6 +128,7 @@ export default function RegulationPopover({
         headingId={headingId}
         showDashboardLink={showDashboardLink}
         onDocumentRemoved={onDocumentRemoved}
+        relatedText={relatedText}
       >
         {/* T064: the Dashboard adds each Business Unit's status, right after the main details. */}
         {children}

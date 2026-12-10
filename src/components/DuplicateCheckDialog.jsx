@@ -15,6 +15,10 @@
  *
  * Native <dialog> (showModal): focus stays inside, Esc = Go back and edit,
  * and focus returns to the Save button on close.
+ *
+ * v0.14.0 (task 4a, DL-27): a close (X) in the corner, like every other
+ * pop-up; it does the same as "Go back and edit". Saving after this box
+ * also links the new regulation to these (relatedTo, task 4b).
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
@@ -39,7 +43,7 @@ export default function DuplicateCheckDialog({ result, unitNames, onSaveAnyway, 
     if (dialog && !dialog.open) dialog.showModal();
     return () => {
       if (dialog?.open) dialog.close();
-      const target = opener && opener.isConnected ? opener : document.getElementById('main-content');
+      const target = opener && opener !== document.body && opener.isConnected ? opener : document.getElementById('main-content');
       target?.focus();
     };
   }, []);
@@ -62,7 +66,15 @@ export default function DuplicateCheckDialog({ result, unitNames, onSaveAnyway, 
       className="m-auto w-full max-w-xl max-h-[90vh] p-0 overflow-hidden rounded-lg bg-surface-card dark:bg-surface-card-dark text-text-primary dark:text-white border border-border-default dark:border-border-dark shadow-2xl backdrop:bg-brand-navy/50"
     >
       <div className="flex flex-col max-h-[90vh]">
-        <header className="px-5 py-4 border-b border-border-default dark:border-border-dark">
+        <header className="relative px-5 py-4 pr-12 border-b border-border-default dark:border-border-dark">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close and go back to edit"
+            className="absolute top-3 right-3 text-text-secondary dark:text-slate-300 hover:text-brand-teal dark:hover:text-teal-300 text-lg leading-none px-2 py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          >
+            &times;
+          </button>
           <h2 id={titleId} className="text-h3 text-brand-navy dark:text-white">This may already be in Regulator</h2>
           <p className="mt-1 text-body text-text-secondary dark:text-slate-300">
             {matches.length === 1

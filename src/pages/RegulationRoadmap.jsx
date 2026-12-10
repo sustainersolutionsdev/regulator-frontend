@@ -7,6 +7,7 @@ import ErrorBanner from '../components/ErrorBanner';
 import RegulationFilterBar from '../components/RegulationFilterBar';
 import { WINDOW_OPTIONS, windowFromParams, writeWindow } from '../utils/roadmapView';
 import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
+import { regulationsById, relatedLine } from '../utils/relatedOrder';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
 import RegulationEditPanel from '../components/RegulationEditPanel';
 import RegulationPopover from '../components/RegulationPopover';
@@ -58,6 +59,8 @@ import {
  * for Admin/SME, Edit. A country flag sits beside each name (item 9).
  * v0.14.0 (task 1): Admin/SME can also remove each document there; the data
  * then reloads in place.
+ * v0.14.0 (task 4b): a new version sits directly below the earlier one
+ * (partitionByWindow); its pop-up says "Related to ...".
  *
  * Each row shows the regulation's name once (Srinivas, Oct 26 feedback,
  * item 2): the abbreviated name when there is one, with the full title on
@@ -75,7 +78,7 @@ function displayName(reg) {
   return (reg.abbreviatedTitle || '').trim() || reg.title;
 }
 
-function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary, onDocumentRemoved }) {
+function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary, onDocumentRemoved, relatedText }) {
   const name = displayName(reg);
   const isOpen = open?.id === reg.id;
   const popoverId = `roadmap-pop-${reg.id}`;
@@ -173,6 +176,7 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
             onClose={onClose}
             onEdit={onEditFromPopover}
             onDocumentRemoved={onDocumentRemoved}
+            relatedText={relatedText}
             onPointerEnter={() => onHover(open.anchor)}
             onPointerLeave={onLeave}
           />
@@ -269,6 +273,7 @@ export default function RegulationRoadmap() {
   );
 
   const filtered = useMemo(() => applyFilters(onRoadmap, filters), [onRoadmap, filters]);
+  const regsById = useMemo(() => regulationsById(regulations), [regulations]);
   const filtersActive = countActiveFilters(filters) > 0;
 
   const { visible, earlier, later, undated } = useMemo(
@@ -451,6 +456,7 @@ export default function RegulationRoadmap() {
                       }}
                       onEdit={canEdit ? () => setEditing(reg) : undefined}
                       onDocumentRemoved={canEdit ? () => setReloadKey((k) => k + 1) : undefined}
+                      relatedText={relatedLine(reg, regsById)}
                       onEditFromPopover={
                         canEdit
                           ? () => {

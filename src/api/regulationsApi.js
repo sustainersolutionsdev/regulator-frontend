@@ -16,6 +16,9 @@ export const RegulationApiError = ApiError;
  * regulation"). Without it, a clear match (same citation or same title /
  * abbreviated name) is refused with 409 { code: "possible_duplicate",
  * likelyDuplicates } - see isPossibleDuplicate().
+ * v0.14.0 (task 4b, DL-27): relatedTo holds the ids from the Related note
+ * (amendments, later versions); the server stores them with the confirmed
+ * ids as the regulation's relatedTo.
  */
 export function createRegulation(idToken, {
   title,
@@ -30,6 +33,7 @@ export function createRegulation(idToken, {
   documents,
   addToRoadmapDashboard,
   confirmedNotDuplicateOf = [],
+  relatedTo = [],
 }) {
   return apiRequest('/regulations', {
     method: 'POST',
@@ -48,6 +52,7 @@ export function createRegulation(idToken, {
       documents,
       add_to_roadmap_dashboard: addToRoadmapDashboard,
       confirmed_not_duplicate_of: confirmedNotDuplicateOf,
+      related_to: relatedTo,
     },
   });
 }

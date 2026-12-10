@@ -48,6 +48,7 @@ import { buildExportModel, exportFileName } from '../utils/dashboardExport';
 import { buildDashboardExcel } from '../utils/exportExcel';
 import { buildDashboardPdf } from '../utils/exportPdf';
 import { saveBlob } from '../utils/saveBlob';
+import { regulationsById, relatedLine } from '../utils/relatedOrder';
 
 /**
  * ComplianceDashboard - Screen 7 (T017 table, T018 status, T019 filters,
@@ -102,6 +103,10 @@ import { saveBlob } from '../utils/saveBlob';
  * document in the pop-up has Remove. Users get neither (DL-6). After an
  * edit or a removal the data reloads in place, so the row updates without
  * reloading the page.
+ *
+ * v0.14.0 (task 4b, DL-27): in the default order (due date, earliest
+ * first) a new version sits directly below the earlier one, with a small
+ * "Related to ..." line under its name and in its pop-up.
  */
 
 const SORTABLE = {
@@ -203,7 +208,7 @@ function ViewSwitch({ view, onChange }) {
  * T064: the regulation's name opens its pop-up - a preview on hover, pinned on
  * click or Enter, as on the Roadmap. T066: no record ID.
  */
-function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary, onEdit }) {
+function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary, onEdit, relatedText }) {
   const name = displayName(reg);
   return (
     <th scope="row" className={`${CELL} ${STICKY} text-left font-normal min-w-[12rem] max-w-[18rem]`}>
@@ -238,6 +243,12 @@ function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSu
           </button>
         )}
       </div>
+      {/* v0.14.0 (task 4b): a new version of a regulation above it. */}
+      {relatedText && (
+        <p className="mt-0.5 text-xs italic text-text-secondary dark:text-slate-300 truncate" title={relatedText}>
+          {relatedText}
+        </p>
+      )}
     </th>
   );
 }
@@ -487,6 +498,7 @@ export default function ComplianceDashboard() {
   );
 
   const filtered = useMemo(() => applyFilters(allRows, filters), [allRows, filters]);
+  const regsById = useMemo(() => regulationsById(regulations), [regulations]);
   const filtersActive = countActiveFilters(filters) > 0;
   const rows = useMemo(() => sortRegulations(filtered, sort), [filtered, sort]);
 
@@ -758,7 +770,7 @@ export default function ComplianceDashboard() {
                     const updated = formatTimestamp(entry.updatedAt) || formatTimestamp(reg.lastUpdated);
                     return (
                       <tr key={reg.rowKey} className="border-t border-border-default dark:border-border-dark">
-                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} />
+                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} />
                         <td className={`${CELL} whitespace-nowrap`}>
                           {unitName}
                           {buLabelByCode[reg.rowBu] && (
@@ -789,7 +801,7 @@ export default function ComplianceDashboard() {
 
                   return (
                     <tr key={reg.id} className="border-t border-border-default dark:border-border-dark">
-                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} />
+                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} />
                       {dueCell}
                       <TextCell value={reg.domain} />
                       <CountryCell countries={countriesOf(reg)} />
@@ -843,6 +855,7 @@ export default function ComplianceDashboard() {
             showDashboardLink={false}
             onEdit={isAdminOrSme ? () => openEdit(openReg, open.anchor) : undefined}
             onDocumentRemoved={onDocumentRemoved}
+            relatedText={relatedLine(openReg, regsById)}
           >
             <UnitStatusSummary
               reg={openReg}

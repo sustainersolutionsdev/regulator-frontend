@@ -16,6 +16,7 @@
  */
 import { countriesOf, regionsOf, statesOf } from './locations';
 import { parseDueDate } from './roadmapDates';
+import { placeRelatedBelow } from './relatedOrder';
 import { STATUS_SEVERITY, isKnownStatus } from '../constants/status';
 
 export const VIEWS = ['regulation', 'bu'];
@@ -197,6 +198,14 @@ const SORT_VALUE = {
  * order is stable between reloads.
  */
 export function sortRegulations(regulations, sort) {
+  const sorted = sortPlain(regulations, sort);
+  // v0.14.0 (task 4b): in the default order (due date, earliest first) a new
+  // version sits directly below the earlier one. Other sorts are unchanged.
+  const isDefault = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir;
+  return isDefault ? placeRelatedBelow(sorted) : sorted;
+}
+
+function sortPlain(regulations, sort) {
   const valueOf = SORT_VALUE[sort.key] || SORT_VALUE[DEFAULT_SORT.key];
   const sign = sort.dir === 'desc' ? -1 : 1;
   const textual = ['name', 'domain', 'unit', 'country', 'region', 'notes', 'explanation'].includes(sort.key);

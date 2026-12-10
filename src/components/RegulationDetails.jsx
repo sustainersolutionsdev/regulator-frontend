@@ -15,6 +15,8 @@
  * never listed. v0.14.0 (task 1; November feedback 9, 12a, 22a): when the
  * caller passes onDocumentRemoved (Admin/SME only), each document also has
  * Remove (DocumentRemoveControl), which archives it.
+ * v0.14.0 (task 4b): relatedText ("Related to ...") shows under the names
+ * when the regulation is a new version of one still in Regulator.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -37,7 +39,7 @@ function Field({ label, children }) {
   );
 }
 
-export default function RegulationDetails({ reg, buLabelByCode, headingId, showDashboardLink = true, onDocumentRemoved, children }) {
+export default function RegulationDetails({ reg, buLabelByCode, headingId, showDashboardLink = true, onDocumentRemoved, relatedText = '', children }) {
   const { idToken } = useAuth();
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
@@ -78,6 +80,7 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
       {abbreviation && abbreviation !== reg.title && (
         <p className="text-xs text-text-secondary dark:text-slate-300 mt-0.5">{abbreviation}</p>
       )}
+      {relatedText && <p className="text-xs italic text-text-secondary dark:text-slate-300 mt-0.5">{relatedText}</p>}
 
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <Field label="Due">{due ? formatDueDate(due) : 'Not set'}</Field>
