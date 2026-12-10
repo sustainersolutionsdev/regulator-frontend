@@ -79,6 +79,26 @@ function writeNotesPref(on) {
   }
 }
 
+// v0.14.0 (task 9d; November feedback 25): "Hide charts", remembered per
+// person in this browser like the AI-notes switch. Shown unless turned off.
+const CHARTS_PREF = 'regulator.insights.charts';
+
+function readChartsPref() {
+  try {
+    return window.localStorage.getItem(CHARTS_PREF) !== 'hidden';
+  } catch {
+    return true;
+  }
+}
+
+function writeChartsPref(shown) {
+  try {
+    window.localStorage.setItem(CHARTS_PREF, shown ? 'shown' : 'hidden');
+  } catch {
+    /* storage unavailable: the choice lasts for this visit only */
+  }
+}
+
 function statusName(key) {
   return key === NOT_SET ? 'Not set' : statusLabel(key);
 }
@@ -100,6 +120,7 @@ export default function InsightsPage() {
   const [loadError, setLoadError] = useState(null);
   const [summaryGroup, setSummaryGroup] = useState(null); // T031: the row whose AI summary is open
   const [notesOn, setNotesOn] = useState(readNotesPref); // T076
+  const [chartsOn, setChartsOn] = useState(readChartsPref); // v0.14.0 (task 9d)
   const [notesResult, setNotesResult] = useState(null); // { key, notes, error } for one view
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -170,7 +191,8 @@ export default function InsightsPage() {
   const hasRegulations = model.total > 0;
   const notesReady = notesResult && notesResult.key === notesKey;
   useEffect(() => {
-    if (!notesOn || !idToken || !hasRegulations || notesReady) return undefined;
+    // v0.14.0 (task 9d): no AI notes are written while the charts are hidden.
+    if (!notesOn || !chartsOn || !idToken || !hasRegulations || notesReady) return undefined;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       fetchChartNotes(idToken, filters)
@@ -191,12 +213,17 @@ export default function InsightsPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [notesOn, idToken, hasRegulations, notesReady, notesKey, filters]);
+  }, [notesOn, chartsOn, idToken, hasRegulations, notesReady, notesKey, filters]);
 
   const noteFor = (chart) => {
     if (!notesOn) return undefined;
     if (!notesReady) return { loading: true };
     return { text: notesResult.notes[chart] };
+  };
+  const toggleCharts = () => {
+    const next = !chartsOn;
+    setChartsOn(next);
+    writeChartsPref(next);
   };
   const toggleNotes = () => {
     const next = !notesOn;
@@ -257,29 +284,43 @@ export default function InsightsPage() {
             <Stat label={model.countries === 1 ? 'country' : 'countries'} value={model.countries} />
             <p className="basis-full text-xs text-text-secondary dark:text-slate-400">
               Regulations are counted once. Statuses are counted once per Business Unit, because one regulation can have a
-              different status in each unit ({model.unitStatuses} Business Unit statuses in view).
+              different status in each unit ({model.unitStatuses} regulation {model.unitStatuses === 1 ? 'status' : 'statuses'} in view).
             </p>
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-body font-semibold text-text-primary dark:text-white">Charts</h2>
-            <div className="flex items-center gap-3">
-              <span className="hidden sm:inline text-xs text-text-secondary dark:text-slate-400">
-                Two-line notes written by AI from the numbers in each chart.
-              </span>
+            <div className="flex flex-wrap items-center gap-3">
+              {chartsOn && (
+                <span className="hidden sm:inline text-xs text-text-secondary dark:text-slate-400">
+                  Two-line notes written by AI from the numbers in each chart.
+                </span>
+              )}
+              {chartsOn && (
+                <button
+                  type="button"
+                  onClick={toggleNotes}
+                  aria-pressed={notesOn}
+                  className="rounded-md px-3 py-1.5 text-body font-medium border border-brand-teal text-brand-teal dark:text-teal-300 dark:border-teal-300 aria-pressed:bg-brand-teal aria-pressed:text-white dark:aria-pressed:bg-teal-700 dark:aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                >
+                  {notesOn ? 'Hide AI notes' : 'Add AI notes to the charts'}
+                </button>
+              )}
+              {/* v0.14.0 (task 9d): Hide / Show charts; the counts and the Compliance Overview stay. */}
               <button
                 type="button"
-                onClick={toggleNotes}
-                aria-pressed={notesOn}
-                className="rounded-md px-3 py-1.5 text-body font-medium border border-brand-teal text-brand-teal dark:text-teal-300 dark:border-teal-300 aria-pressed:bg-brand-teal aria-pressed:text-white dark:aria-pressed:bg-teal-700 dark:aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                onClick={toggleCharts}
+                aria-expanded={chartsOn}
+                aria-controls="insights-charts"
+                className="rounded-md px-3 py-1.5 text-body font-medium border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 hover:border-brand-teal hover:text-brand-teal dark:hover:border-teal-300 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
               >
-                {notesOn ? 'Hide AI notes' : 'Add AI notes to the charts'}
+                {chartsOn ? 'Hide charts' : 'Show charts'}
               </button>
             </div>
           </div>
-          {notesOn && notesReady && notesResult.error && <ErrorBanner message={notesResult.error} />}
+          {chartsOn && notesOn && notesReady && notesResult.error && <ErrorBanner message={notesResult.error} />}
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div id="insights-charts" hidden={!chartsOn} className="grid gap-4 md:grid-cols-2">
             <PieChart title="Regulations by domain" rows={model.byDomain} total={model.total} note={noteFor('domain')} />
             <PieChart title="Regulations by region" rows={model.byRegion} total={model.total} note={noteFor('region')} multiNoun="regions" />
             <BarChart title="Regulations by country" rows={model.byCountry} total={model.total} note={noteFor('country')} multiNoun="countries" />
@@ -302,7 +343,7 @@ export default function InsightsPage() {
               <thead className="bg-surface-muted dark:bg-surface-muted-dark">
                 <tr>
                   <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">Status</th>
-                  <th scope="col" className="px-5 py-2 text-right text-label uppercase text-text-secondary dark:text-slate-300">Business Unit statuses</th>
+                  <th scope="col" className="px-5 py-2 text-right text-label uppercase text-text-secondary dark:text-slate-300">Regulation statuses</th>
                   <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">AI summary</th>
                   <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">
                     <span className="sr-only">Open on the Dashboard</span>

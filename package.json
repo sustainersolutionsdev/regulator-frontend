@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test:unit": "node --import ./scripts/test-resolve.mjs --test src/utils/dateInput.test.js src/utils/relatedOrder.test.js src/utils/roadmapView.test.js",
+    "test:unit": "node --import ./scripts/test-resolve.mjs --test src/utils/dateInput.test.js src/utils/relatedOrder.test.js src/utils/roadmapView.test.js src/utils/pieLabels.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
