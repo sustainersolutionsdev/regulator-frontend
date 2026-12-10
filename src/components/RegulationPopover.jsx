@@ -22,6 +22,9 @@
  * T064 (Srinivas, Oct 28 / Oct 29): the Dashboard uses the same pop-up, a
  * little wider, with each Business Unit's status below the details
  * (children), so a regulation reads the same on both screens.
+ *
+ * v0.14.0 (task 1): onDocumentRemoved (Admin/SME only) gives each document
+ * Remove; the page reloads its data so the row updates.
  */
 import { useEffect, useReducer, useRef } from 'react';
 import RegulationDetails from './RegulationDetails';
@@ -55,6 +58,7 @@ export default function RegulationPopover({
   onPointerLeave,
   width = WIDTH,
   showDashboardLink = true,
+  onDocumentRemoved,
   children,
 }) {
   const ref = useRef(null);
@@ -122,6 +126,7 @@ export default function RegulationPopover({
         buLabelByCode={buLabelByCode}
         headingId={headingId}
         showDashboardLink={showDashboardLink}
+        onDocumentRemoved={onDocumentRemoved}
       >
         {/* T064: the Dashboard adds each Business Unit's status, right after the main details. */}
         {children}

@@ -17,6 +17,7 @@ import AiSummaryButton from '../components/AiSummaryButton';
 import AiSummaryDialog from '../components/AiSummaryDialog';
 import UnitStatusDialog from '../components/UnitStatusDialog';
 import UnitStatusSummary from '../components/UnitStatusSummary';
+import RegulationEditPanel from '../components/RegulationEditPanel';
 import { statusLabel } from '../constants/status';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
 import {
@@ -94,6 +95,13 @@ import { saveBlob } from '../utils/saveBlob';
  * regulation's panel opens as soon as the data arrives, and `reg` is removed
  * from the URL straight away, so it never becomes part of the saved view. If
  * the regulation is no longer on the Dashboard, a message says so.
+ *
+ * v0.14.0 (task 1; November feedback 9, 12a, 22a): the same actions as the
+ * Roadmap. Admin and SME get Edit beside each regulation (and in its
+ * pop-up), opening the same RegulationEditPanel, Remove included, and every
+ * document in the pop-up has Remove. Users get neither (DL-6). After an
+ * edit or a removal the data reloads in place, so the row updates without
+ * reloading the page.
  */
 
 const SORTABLE = {
@@ -195,7 +203,7 @@ function ViewSwitch({ view, onChange }) {
  * T064: the regulation's name opens its pop-up - a preview on hover, pinned on
  * click or Enter, as on the Roadmap. T066: no record ID.
  */
-function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary }) {
+function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary, onEdit }) {
   const name = displayName(reg);
   return (
     <th scope="row" className={`${CELL} ${STICKY} text-left font-normal min-w-[12rem] max-w-[18rem]`}>
@@ -218,6 +226,17 @@ function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSu
         </button>
         {/* T029: the AI summary of this regulation (same summary as on the Roadmap). */}
         <AiSummaryButton reg={reg} onOpen={onSummary} />
+        {/* v0.14.0 (task 1): Edit, as on the Roadmap (Admin/SME only). */}
+        {onEdit && (
+          <button
+            type="button"
+            onClick={(e) => onEdit(reg, e.currentTarget)}
+            aria-label={`Edit ${reg.title}`}
+            className="flex-none text-xs px-1.5 py-0.5 rounded border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 hover:border-brand-teal hover:text-brand-teal dark:hover:border-teal-300 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          >
+            Edit
+          </button>
+        )}
       </div>
     </th>
   );
@@ -333,6 +352,7 @@ export default function ComplianceDashboard() {
   const closeTimer = useRef(null);
   const [unitDialog, setUnitDialog] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
+  const [editing, setEditing] = useState(null); // v0.14.0 (task 1): the regulation in the Edit panel
   // T025: the regulation an alert email linked to (?reg=), read once on open.
   const [linkedRegId, setLinkedRegId] = useState(() => new URLSearchParams(window.location.search).get('reg'));
 
@@ -561,6 +581,16 @@ export default function ComplianceDashboard() {
   useEffect(() => () => clearTimeout(savedTimer.current), []);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
+  // v0.14.0 (task 1): Edit (Admin/SME). The panel returns focus to whatever
+  // was focused when it opened, so focus the regulation's name first.
+  const openEdit = (reg, from) => {
+    clearTimeout(closeTimer.current);
+    (from || document.querySelector(`[data-reg-trigger="${CSS.escape(reg.id)}"]`))?.focus();
+    setOpen(null);
+    setEditing(reg);
+  };
+  const onDocumentRemoved = isAdminOrSme ? reload : undefined;
+
   return (
     <div className="space-y-4">
       {/* Task 9: always in the page, so screen readers announce the message when it appears. */}
@@ -632,7 +662,7 @@ export default function ComplianceDashboard() {
         {/* Oct 26 feedback, item 6: how people update the Dashboard. */}
         {!loading && !loadError && filtered.length > 0 && (
           <p className="px-5 py-2 text-xs text-text-secondary dark:text-slate-300 border-b border-border-default dark:border-border-dark">
-            Hover over or click a regulation&rsquo;s name for its details and every Business Unit&rsquo;s status, or select AI beside it for an AI summary. To
+            Hover over or click a regulation&rsquo;s name for its details and every Business Unit&rsquo;s status, or select AI beside it for an AI summary{isAdminOrSme ? <>, or Edit to change or remove it</> : null}. To
             update a unit, click it in the Status column: your units are underlined and marked with a pencil. Hover
             over shortened text to read all of it. The table scrolls sideways for more columns.
           </p>
@@ -728,7 +758,7 @@ export default function ComplianceDashboard() {
                     const updated = formatTimestamp(entry.updatedAt) || formatTimestamp(reg.lastUpdated);
                     return (
                       <tr key={reg.rowKey} className="border-t border-border-default dark:border-border-dark">
-                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} />
+                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} />
                         <td className={`${CELL} whitespace-nowrap`}>
                           {unitName}
                           {buLabelByCode[reg.rowBu] && (
@@ -759,7 +789,7 @@ export default function ComplianceDashboard() {
 
                   return (
                     <tr key={reg.id} className="border-t border-border-default dark:border-border-dark">
-                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} />
+                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} />
                       {dueCell}
                       <TextCell value={reg.domain} />
                       <CountryCell countries={countriesOf(reg)} />
@@ -811,6 +841,8 @@ export default function ComplianceDashboard() {
             onPointerLeave={hoverLeave}
             width={420}
             showDashboardLink={false}
+            onEdit={isAdminOrSme ? () => openEdit(openReg, open.anchor) : undefined}
+            onDocumentRemoved={onDocumentRemoved}
           >
             <UnitStatusSummary
               reg={openReg}
@@ -818,12 +850,26 @@ export default function ComplianceDashboard() {
               people={people}
               canEdit={canEditUnit}
               onOpenUnit={(bu) => openUnit(openReg.id, bu)}
+              onDocumentRemoved={onDocumentRemoved}
             />
           </RegulationPopover>,
           document.body
         )}
 
       {summaryFor && <AiSummaryDialog regulation={summaryFor} onClose={() => setSummaryFor(null)} />}
+
+      {editing && (
+        <RegulationEditPanel
+          regulation={editing}
+          businessUnits={businessUnits}
+          onClose={() => setEditing(null)}
+          onSaved={(info) => {
+            setEditing(null);
+            reload();
+            showSaved(info?.removed ? 'Regulation removed and archived.' : 'Changes saved.');
+          }}
+        />
+      )}
 
       {dialogReg && (
         <UnitStatusDialog

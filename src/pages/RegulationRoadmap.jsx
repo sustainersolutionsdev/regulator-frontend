@@ -56,6 +56,8 @@ import {
  * regulation - its name or its marker, not the month - opens
  * RegulationPopover with all its details, its documents to download and,
  * for Admin/SME, Edit. A country flag sits beside each name (item 9).
+ * v0.14.0 (task 1): Admin/SME can also remove each document there; the data
+ * then reloads in place.
  *
  * Each row shows the regulation's name once (Srinivas, Oct 26 feedback,
  * item 2): the abbreviated name when there is one, with the full title on
@@ -73,7 +75,7 @@ function displayName(reg) {
   return (reg.abbreviatedTitle || '').trim() || reg.title;
 }
 
-function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary }) {
+function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary, onDocumentRemoved }) {
   const name = displayName(reg);
   const isOpen = open?.id === reg.id;
   const popoverId = `roadmap-pop-${reg.id}`;
@@ -170,6 +172,7 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
             buLabelByCode={buLabelByCode}
             onClose={onClose}
             onEdit={onEditFromPopover}
+            onDocumentRemoved={onDocumentRemoved}
             onPointerEnter={() => onHover(open.anchor)}
             onPointerLeave={onLeave}
           />
@@ -447,6 +450,7 @@ export default function RegulationRoadmap() {
                         setSummaryFor(reg);
                       }}
                       onEdit={canEdit ? () => setEditing(reg) : undefined}
+                      onDocumentRemoved={canEdit ? () => setReloadKey((k) => k + 1) : undefined}
                       onEditFromPopover={
                         canEdit
                           ? () => {
