@@ -1,12 +1,13 @@
 {
   "name": "regulator-frontend",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:unit": "node --import ./scripts/test-resolve.mjs --test src/utils/dateInput.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

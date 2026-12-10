@@ -11,9 +11,10 @@
  *  - The unit's documents (plus those for the whole regulation), each with
  *    who added it and when, to download. Admin/SME can remove one (soft).
  *  - Activity, newest first: who changed the status (from -> to), their notes
- *    and documents, with an email link. Notes can't be edited; you can
- *    remove your own note (kept on the server). Status changes and documents
- *    stay on record.
+ *    and documents, with an email link. Notes can't be edited or removed
+ *    (v0.14.0, DL-25; November feedback 11a: add-only, so the history stays
+ *    complete; notes removed before v0.14.0 stay hidden). Status changes and
+ *    documents stay on record.
  *
  * The server enforces every rule again; refusals show in the ErrorBanner.
  *
@@ -30,7 +31,6 @@ import {
   downloadRegulationDocument,
   fetchUnitActivity,
   hideRegulationDocument,
-  removeActivityNote,
   updateBuStatus,
 } from '../api/regulationsApi';
 import { STATUS_META, STATUS_VALUES, statusLabel } from '../constants/status';
@@ -99,7 +99,6 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
   const [activity, setActivity] = useState(null); // null = loading
   const [activityError, setActivityError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [confirmRemove, setConfirmRemove] = useState(null);
   const [confirmHide, setConfirmHide] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
   const [listError, setListError] = useState(null);
@@ -209,21 +208,6 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
       refresh();
     } catch (err) {
       setListError(errorText(err, 'Failed to remove the document.'));
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const removeNote = async (entry) => {
-    setListError(null);
-    setBusyKey(entry.id);
-    try {
-      await removeActivityNote(idToken, regulation.id, entry.id);
-      setConfirmRemove(null);
-      setNotice('Your note was removed.');
-      refresh();
-    } catch (err) {
-      setListError(errorText(err, 'Failed to remove the note.'));
     } finally {
       setBusyKey(null);
     }
@@ -460,25 +444,6 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                             </button>
                           </p>
                         ))}
-                        {entry.canRemove && confirmRemove !== entry.id && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRemove(entry.id)}
-                            aria-label="Remove your note"
-                            className="text-xs text-text-secondary dark:text-slate-300 hover:text-red-700 dark:hover:text-red-300 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal rounded"
-                          >
-                            Remove
-                          </button>
-                        )}
-                        {entry.canRemove && confirmRemove === entry.id && (
-                          <div role="group" aria-label="Confirm removing your note" className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-red-700 dark:text-red-300">Remove your note? It is kept on record but no longer shown.</span>
-                            <button type="button" onClick={() => removeNote(entry)} aria-disabled={busyKey === entry.id} className={smallButton}>
-                              Confirm remove
-                            </button>
-                            <button type="button" onClick={() => setConfirmRemove(null)} className={smallButton}>Cancel</button>
-                          </div>
-                        )}
                       </div>
                     </li>
                   );

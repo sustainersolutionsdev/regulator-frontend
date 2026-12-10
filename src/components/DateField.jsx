@@ -20,9 +20,13 @@
  * aria-describedby and aria-invalid, and announced. The calendar button
  * opens the browser's own date picker on a hidden date input; picking a day
  * fills the typed box.
+ *
+ * v0.14.0 (task 10; Business Owner, Dec 9): the date moves on by itself as
+ * it is typed (formatAsTyped): "12182026" shows as 12/18/2026. Backspace
+ * steps back across a slash; pasting 12/18/2026 or 2026-12-18 still works.
  */
 import { useId, useRef, useState } from 'react';
-import { dateProblem, isoToTyped, parseTyped } from '../utils/dateInput';
+import { dateProblem, formatAsTyped, isoToTyped, parseTyped } from '../utils/dateInput';
 
 export const DATE_INPUT_CLASS =
   'w-full text-body bg-white dark:bg-surface-muted-dark border rounded-md pl-3 pr-10 py-2 text-text-primary dark:text-white placeholder:text-text-tertiary dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:border-transparent';
@@ -94,7 +98,7 @@ export default function DateField({
           placeholder="MM/DD/YYYY"
           value={text}
           maxLength={10}
-          onChange={(e) => update(e.target.value.replace(/[^\d/.-]/g, ''))}
+          onChange={(e) => update(formatAsTyped(e.target.value.replace(/[^\d/.-]/g, ''), text))}
           onBlur={() => setTouched(true)}
           aria-required={required || undefined}
           aria-invalid={shown ? true : undefined}

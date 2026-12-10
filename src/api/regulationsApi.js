@@ -189,11 +189,3 @@ export function fetchUnitActivity(idToken, regulationId, buCode = null) {
     params: buCode ? { bu_code: buCode } : undefined,
   });
 }
-
-/** removeActivityNote — T065. Your own note only; kept on the server, hidden from screens. */
-export function removeActivityNote(idToken, regulationId, entryId) {
-  return apiRequest(
-    `/regulations/${encodeURIComponent(regulationId)}/activity/${encodeURIComponent(entryId)}`,
-    { method: 'DELETE', idToken }
-  );
-}

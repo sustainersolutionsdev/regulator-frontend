@@ -12,8 +12,13 @@
  *    The server also refuses an unconfirmed clear match (409), so the box
  *    appears even if the check itself failed. If the check can't run at all,
  *    the save goes ahead as before (OPEN-9: the AI never blocks a save).
+ *
+ * v0.14.0 (task 11; Business Owner, Dec 9; M5 test notes): Cancel beside
+ * Save returns to the Roadmap. If anything has been entered, it first asks
+ * "Discard this regulation?" (Discard / Keep editing; Escape keeps editing).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import { createRegulation, isPossibleDuplicate, uploadRegulationDocument, RegulationApiError } from '../api/regulationsApi';
@@ -41,6 +46,7 @@ function dueText(iso) {
 
 export default function AddRegulationForm({ onRegulationAdded }) {
   const { idToken, claims } = useAuth();
+  const navigate = useNavigate();
 
   const [businessUnits, setBusinessUnits] = useState([]);
   const [buLoadError, setBuLoadError] = useState(null);
@@ -77,6 +83,10 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   const [formKey, setFormKey] = useState(0);
   // The suggestion panel is cleared with the form after a save.
   const [suggestKey, setSuggestKey] = useState(0);
+  // v0.14.0 (task 11): the "Discard this regulation?" question after Cancel.
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const keepEditingRef = useRef(null);
+  const cancelRef = useRef(null);
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
   // v0.13.0 (task 11; T082, DL-27): "Suggest fields" shows only when the server has it on.
@@ -171,6 +181,7 @@ export default function AddRegulationForm({ onRegulationAdded }) {
     setUploadedDocs([]);
     setFormKey((k) => k + 1);
     setSuggestKey((k) => k + 1);
+    setConfirmCancel(false);
   };
 
   const entry = () => ({
@@ -267,6 +278,30 @@ export default function AddRegulationForm({ onRegulationAdded }) {
   }
 
   const busy = submitting || uploading || checking;
+
+  // v0.14.0 (task 11): anything entered beyond the defaults (USA, Yes).
+  const hasInput = Boolean(
+    title.trim() || abbreviatedTitle.trim() || dueDate || !dueOk || domain.trim() || notes.trim()
+    || regions.length || states.length || selectedBuIds.length || uploadedDocs.length
+    || countries.length !== 1 || countries[0] !== USA || !addToRoadmapDashboard
+  );
+
+  const leave = () => navigate('/roadmap');
+
+  const handleCancel = () => {
+    if (hasInput) {
+      setConfirmCancel(true);
+      // Focus the safe choice once the question is on screen.
+      setTimeout(() => keepEditingRef.current?.focus(), 0);
+    } else {
+      leave();
+    }
+  };
+
+  const keepEditing = () => {
+    setConfirmCancel(false);
+    setTimeout(() => cancelRef.current?.focus(), 0);
+  };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
@@ -435,13 +470,65 @@ export default function AddRegulationForm({ onRegulationAdded }) {
       </fieldset>
       )}
 
-      <button
-        type="submit"
-        disabled={busy}
-        className="bg-brand-teal text-white rounded-md px-4 py-2 text-body font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2"
-      >
-        {checking ? 'Checking for duplicates…' : submitting ? 'Saving...' : 'Add Regulation'}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy}
+          className="bg-brand-teal text-white rounded-md px-4 py-2 text-body font-medium disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-teal focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+        >
+          {checking ? 'Checking for duplicates…' : submitting ? 'Saving...' : 'Add Regulation'}
+        </button>
+        <button
+          ref={cancelRef}
+          type="button"
+          onClick={handleCancel}
+          disabled={submitting}
+          aria-expanded={hasInput ? confirmCancel : undefined}
+          aria-controls={hasInput ? 'add-reg-discard' : undefined}
+          className="rounded-md px-4 py-2 text-body border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 bg-white dark:bg-transparent hover:bg-surface-muted dark:hover:bg-slate-800 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+        >
+          Cancel
+        </button>
+      </div>
+      {confirmCancel && (
+        <div
+          id="add-reg-discard"
+          role="alertdialog"
+          aria-labelledby="add-reg-discard-title"
+          aria-describedby="add-reg-discard-text"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              keepEditing();
+            }
+          }}
+          className="max-w-md rounded-md border border-border-default dark:border-border-dark bg-white dark:bg-surface-muted-dark px-4 py-3 space-y-3"
+        >
+          <p id="add-reg-discard-title" className="text-body font-semibold text-text-primary dark:text-white">
+            Discard this regulation?
+          </p>
+          <p id="add-reg-discard-text" className="text-body text-text-secondary dark:text-slate-300">
+            What you entered will not be saved.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={leave}
+              className="rounded-md px-3 py-1.5 text-body font-medium bg-red-700 text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+            >
+              Discard
+            </button>
+            <button
+              ref={keepEditingRef}
+              type="button"
+              onClick={keepEditing}
+              className="rounded-md px-3 py-1.5 text-body border border-border-default dark:border-slate-400 text-text-primary dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+            >
+              Keep editing
+            </button>
+          </div>
+        </div>
+      )}
       <p role="status" className="sr-only">{checking ? 'Checking whether this regulation is already in Regulator.' : ''}</p>
 
       <ErrorBanner message={submitError} />
