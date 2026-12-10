@@ -49,6 +49,7 @@ import { buildDashboardExcel } from '../utils/exportExcel';
 import { buildDashboardPdf } from '../utils/exportPdf';
 import { saveBlob } from '../utils/saveBlob';
 import { useHoverPopover } from '../utils/useHoverPopover';
+import { useFitToWindow } from '../utils/useFitToWindow';
 import { regulationsById, relatedLine } from '../utils/relatedOrder';
 
 /**
@@ -108,6 +109,12 @@ import { regulationsById, relatedLine } from '../utils/relatedOrder';
  * v0.14.0 (task 4b, DL-27): in the default order (due date, earliest
  * first) a new version sits directly below the earlier one, with a small
  * "Related to ..." line under its name and in its pop-up.
+ *
+ * v0.14.0 (task 8; Nov 29 P7): one scroll bar. The table box ends at the
+ * bottom of the window (useFitToWindow) instead of at 70% of its height, so
+ * its sideways scroll bar is on screen without scrolling the page first, and
+ * the table scrolls up and down inside it, not with the page. The legend
+ * below the table is reached by scrolling the page.
  */
 
 const SORTABLE = {
@@ -362,6 +369,7 @@ export default function ComplianceDashboard() {
   // T064: the open regulation pop-up { id, anchor, pinned }; T065: the open unit pop-up { id, bu }.
   // v0.14.0 (task 7): shared rules, with the 400 ms hover delay.
   const { open, setOpen, hoverOpen, hoverLeave, toggleOpen, closePopover, cancelTimers } = useHoverPopover();
+  const [tableBoxRef, tableBoxMaxHeight] = useFitToWindow({ min: 320 }); // v0.14.0 (task 8)
   const [unitDialog, setUnitDialog] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
   const [editing, setEditing] = useState(null); // v0.14.0 (task 1): the regulation in the Edit panel
@@ -692,6 +700,9 @@ export default function ComplianceDashboard() {
             // page at narrow widths and high zoom (WCAG 1.4.10, found in T022).
             // Oct 26 feedback, item 4: the table scrolls inside its own area, so the
             // sideways scrollbar is always on screen and the headings stay in view.
+            // v0.14.0 (task 8): sized to end at the bottom of the window.
+            ref={tableBoxRef}
+            style={tableBoxMaxHeight ? { maxHeight: tableBoxMaxHeight } : undefined}
             className="relative overflow-auto max-h-[70vh] rounded-b-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-teal"
             role="region"
             aria-labelledby="dashboard-table-heading"
