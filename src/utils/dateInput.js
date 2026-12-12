@@ -5,6 +5,10 @@
  * People type US dates: MM/DD/YYYY (M/D/YYYY and 8 digits "12312027" also
  * work; a pasted ISO "2027-12-31" too). Dates are still stored as ISO
  * "YYYY-MM-DD" (see roadmapDates.js), so only this file knows the typed form.
+ *
+ * v0.14.0 (task 10; Business Owner, Dec 9): formatAsTyped moves on by
+ * itself - two digits of the month add "/" and move to the day, two of the
+ * day add "/" and move to the year.
  */
 import { parseDueDate } from './roadmapDates';
 
@@ -49,4 +53,49 @@ export function dateProblem(text, { required = false, min, max } = {}) {
   if (min && iso < min) return `Enter a date on or after ${isoToTyped(min)}`;
   if (max && iso > max) return `Enter a date on or before ${isoToTyped(max)}`;
   return '';
+}
+
+const PART_LENGTHS = [2, 2, 4]; // month, day, year
+
+/**
+ * The text to show after a keystroke (v0.14.0, task 10). `next` is what the
+ * box now holds, `prev` what it held before.
+ *  - Typing: "12" -> "12/", "12/18" -> "12/18/", "12182026" -> "12/18/2026".
+ *    A single-digit month or day ended with "/" stays ("1/" -> "1/").
+ *    Extra slashes and digits past the year are dropped.
+ *  - Deleting (the text got shorter): left exactly as it is, so Backspace
+ *    can step back across a slash without it coming back.
+ *  - Text with "-" or "." (a pasted "2026-12-18", "12.18.2026"): unchanged;
+ *    parseTyped reads it.
+ */
+export function formatAsTyped(next, prev = '') {
+  const text = String(next ?? '');
+  if (text.length < String(prev ?? '').length) return text;
+  if (/[-.]/.test(text)) return text;
+
+  const done = [];
+  let current = '';
+  for (const ch of text) {
+    const index = done.length;
+    if (ch === '/') {
+      if (index < 2 && current) {
+        done.push(current);
+        current = '';
+      }
+      continue;
+    }
+    if (!/\d/.test(ch)) continue;
+    if (current.length === PART_LENGTHS[index]) {
+      if (index === 2) break; // the year is complete
+      done.push(current);
+      current = '';
+    }
+    current += ch;
+  }
+  // A full month or day moves on to the next part.
+  if (done.length < 2 && current.length === PART_LENGTHS[done.length]) {
+    done.push(current);
+    current = '';
+  }
+  return done.length ? `${done.join('/')}/${current}` : current;
 }

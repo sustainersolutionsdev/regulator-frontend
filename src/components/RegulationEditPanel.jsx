@@ -11,11 +11,14 @@ import { countriesOf, includesUSA, locationPayload, regionsOf, statesOf } from '
 import FilePicker from './FilePicker';
 import { documentProblem } from '../constants/documents';
 import ErrorBanner from './ErrorBanner';
+import DocumentRemoveControl from './DocumentRemoveControl';
+import { useRemovedDocuments } from '../utils/useRemovedDocuments';
 
 /**
  * RegulationEditPanel - edit or remove one regulation (T014, FR-1.4).
  *
- * Opened from the Roadmap timeline and the monthly calendar. Admin and SME
+ * Opened from the Roadmap timeline, the monthly calendar and (v0.14.0,
+ * task 1) the Dashboard. Admin and SME
  * only (Srinivas, Oct 13 2026); callers render the trigger for those roles
  * only, and the backend refuses everyone else with 403 regardless.
  *
@@ -30,7 +33,9 @@ import ErrorBanner from './ErrorBanner';
  * Supporting documents: listed here, and Admin/SME can add regulation-wide
  * documents (Srinivas, Oct 24 US, item 6). A document is saved as soon as
  * it is added; closing the panel then refreshes the screen behind it.
- * Removing documents stays on the Dashboard (T020).
+ * v0.14.0 (task 1; November feedback 9, 12a, 22a): every document, the whole
+ * regulation's and each unit's, also has Remove (DocumentRemoveControl),
+ * which archives it straight away; closing then refreshes the screen too.
  *
  * Built on the native <dialog> element: showModal() gives focus trapping,
  * Esc-to-close and an inert background without extra code.
@@ -39,8 +44,9 @@ import ErrorBanner from './ErrorBanner';
  *   regulation     the record to edit (as returned by GET /regulations)
  *   businessUnits  [{ code, label }] for the tenant
  *   onClose()      called when the panel closes without a change
- *   onSaved()      called after a successful save or removal, or on closing
- *                  after a document was added
+ *   onSaved(info)  called after a successful save or removal, or on closing
+ *                  after a document was added or removed. v0.14.0: info is
+ *                  { removed: true } when the regulation itself was removed.
  */
 
 const fieldLabel = 'block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1';
@@ -116,9 +122,14 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(null);
   const [uploadNote, setUploadNote] = useState('');
-  const [docsAdded, setDocsAdded] = useState(false);
-  // Documents are saved on upload, so once one is added, closing counts as a change.
-  const close = () => (docsAdded ? onSaved() : onClose());
+  const [docsChanged, setDocsChanged] = useState(false);
+  // Documents are saved on upload or removal, so after either, closing counts as a change.
+  const close = () => (docsChanged ? onSaved() : onClose());
+  const { isGone: isDocGone, notice: docNotice, markRemoved: markDocRemoved, focusRef: docsHeadingRef } = useRemovedDocuments(() => {
+    setDocsChanged(true);
+    setUploadNote('');
+  });
+  const shownDocs = docs.filter((d) => !isDocGone(d));
 
   const addDocuments = async (files) => {
     setUploadError(null);
@@ -133,7 +144,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
       try {
         const doc = await addRegulationDocument(idToken, regulation.id, null, file);
         setDocs((prev) => [...prev, doc]);
-        setDocsAdded(true);
+        setDocsChanged(true);
         setUploadNote(`Added "${doc.fileName}".`);
       } catch (err) {
         setUploadError(err instanceof RegulationApiError ? err.message : `Failed to add "${file.name}".`);
@@ -204,7 +215,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
     setSaving(true);
     try {
       await removeRegulation(idToken, regulation.id);
-      onSaved();
+      onSaved({ removed: true });
     } catch (err) {
       setError(err instanceof RegulationApiError ? formatDetail(err) : 'Failed to remove the regulation.');
       setSaving(false);
@@ -355,16 +366,32 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
           )}
 
           <div>
-            <p className={fieldLabel}>Supporting documents</p>
-            {docs.length === 0 ? (
+            <p ref={docsHeadingRef} tabIndex={-1} className={`${fieldLabel} focus:outline-none`}>
+              Supporting documents
+            </p>
+            {shownDocs.length === 0 ? (
               <p className="text-body text-text-tertiary dark:text-slate-400">None attached.</p>
             ) : (
-              <ul className="text-body text-text-primary dark:text-slate-200 list-disc pl-5">
-                {docs.map((d) => (
-                  <li key={d.key || d.gcsUri}>{d.fileName}</li>
+              <ul aria-label="Supporting documents" className="space-y-1.5">
+                {shownDocs.map((d) => (
+                  <li key={d.key || d.gcsUri} className="flex flex-wrap items-center gap-2">
+                    <span className="flex-1 min-w-0 truncate text-body text-text-primary dark:text-slate-200" title={d.fileName}>
+                      {d.fileName}
+                      {d.buCode && (
+                        <span className="text-xs text-text-tertiary dark:text-slate-400">
+                          {' '}
+                          · {businessUnits.find((bu) => bu.code === d.buCode)?.label || d.buCode}
+                        </span>
+                      )}
+                    </span>
+                    {d.key && <DocumentRemoveControl regulationId={regulation.id} doc={d} onRemoved={markDocRemoved} />}
+                  </li>
                 ))}
               </ul>
             )}
+            <p role="status" className="mt-1 text-xs text-green-700 dark:text-green-400 empty:mt-0">
+              {docNotice}
+            </p>
             <div className="mt-2">
               <label htmlFor={ids.docs} className="block text-xs text-text-secondary dark:text-slate-300 mb-1">
                 Add a document for the whole regulation (saved straight away)
@@ -375,7 +402,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
               </p>
               <ErrorBanner message={uploadError} />
               <p className="mt-1 text-xs text-text-tertiary dark:text-slate-400">
-                Documents for one Business Unit, and removing documents, are on the Dashboard.
+                Documents for one Business Unit are added from its status on the Dashboard.
               </p>
             </div>
           </div>

@@ -12,7 +12,11 @@
  * straight to this regulation there (the T025 ?reg= link).
  *
  * Documents: every role can download (FR-2.4); removed (hidden) files are
- * never listed. Adding or removing documents stays on the Dashboard.
+ * never listed. v0.14.0 (task 1; November feedback 9, 12a, 22a): when the
+ * caller passes onDocumentRemoved (Admin/SME only), each document also has
+ * Remove (DocumentRemoveControl), which archives it.
+ * v0.14.0 (task 4b): relatedText ("Related to ...") shows under the names
+ * when the regulation is a new version of one still in Regulator.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,6 +27,8 @@ import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
 import CountryFlag from './CountryFlag';
 import { countriesOf, includesUSA, joinList, regionsOf, statesOf } from '../utils/locations';
 import ErrorBanner from './ErrorBanner';
+import DocumentRemoveControl from './DocumentRemoveControl';
+import { useRemovedDocuments } from '../utils/useRemovedDocuments';
 
 function Field({ label, children }) {
   return (
@@ -33,7 +39,7 @@ function Field({ label, children }) {
   );
 }
 
-export default function RegulationDetails({ reg, buLabelByCode, headingId, showDashboardLink = true, children }) {
+export default function RegulationDetails({ reg, buLabelByCode, headingId, showDashboardLink = true, onDocumentRemoved, relatedText = '', children }) {
   const { idToken } = useAuth();
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
@@ -46,7 +52,8 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
   });
   // T064: on the Dashboard each unit's documents are listed under its status,
   // so this list keeps only the documents for the whole regulation.
-  const docs = visibleDocuments(reg).filter((d) => showDashboardLink || !d.buCode);
+  const { isGone: isDocGone, notice: docNotice, markRemoved: markDocRemoved, focusRef: docsHeadingRef } = useRemovedDocuments(onDocumentRemoved);
+  const docs = visibleDocuments(reg).filter((d) => (showDashboardLink || !d.buCode) && !isDocGone(d));
 
   const download = async (doc) => {
     if (busyKey) return; // aria-disabled, not disabled: focus must stay on the button
@@ -73,6 +80,7 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
       {abbreviation && abbreviation !== reg.title && (
         <p className="text-xs text-text-secondary dark:text-slate-300 mt-0.5">{abbreviation}</p>
       )}
+      {relatedText && <p className="text-xs italic text-text-secondary dark:text-slate-300 mt-0.5">{relatedText}</p>}
 
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <Field label="Due">{due ? formatDueDate(due) : 'Not set'}</Field>
@@ -105,7 +113,7 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
       </div>
 
       <div className="mt-2.5 pt-2 border-t border-border-default dark:border-border-dark">
-        <p className="text-label uppercase text-text-tertiary dark:text-slate-300">
+        <p ref={docsHeadingRef} tabIndex={-1} className="text-label uppercase text-text-tertiary dark:text-slate-300 focus:outline-none">
           {showDashboardLink ? 'Documents' : 'Documents for the whole regulation'}
           {docs.length > 0 ? ` (${docs.length})` : ''}
         </p>
@@ -114,7 +122,7 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
         ) : (
           <ul className="mt-1 space-y-1" aria-label="Documents">
             {docs.map((doc) => (
-              <li key={doc.key} className="flex items-center gap-2">
+              <li key={doc.key} className="flex flex-wrap items-center gap-2">
                 <span className="flex-1 min-w-0 truncate text-xs text-text-primary dark:text-slate-200" title={doc.fileName}>
                   {doc.fileName}
                   {doc.buCode && (
@@ -130,10 +138,16 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
                 >
                   {busyKey === doc.key ? 'Downloading…' : 'Download'}
                 </button>
+                {onDocumentRemoved && (
+                  <DocumentRemoveControl regulationId={reg.id} doc={doc} onRemoved={markDocRemoved} />
+                )}
               </li>
             ))}
           </ul>
         )}
+        <p role="status" className="mt-1 text-xs text-green-700 dark:text-green-400 empty:mt-0">
+          {docNotice}
+        </p>
         <div className="mt-1.5">
           <ErrorBanner message={error} />
         </div>

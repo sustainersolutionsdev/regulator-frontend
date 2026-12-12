@@ -9,6 +9,9 @@
  * Everyone sees every unit (viewing is company-wide, FR-0.2). Units the
  * person may update (Admin/SME: all; User: their own) get an Update button,
  * which opens the unit's pop-up (UnitStatusDialog).
+ *
+ * v0.14.0 (task 1): with onDocumentRemoved (Admin/SME only), each unit's
+ * documents also have Remove (DocumentRemoveControl).
  */
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
@@ -17,12 +20,15 @@ import { statusLabel } from '../constants/status';
 import { formatDateTime, formatTimestamp, personFor, unitDocuments, unitEntry } from '../utils/dashboardTable';
 import ErrorBanner from './ErrorBanner';
 import StatusSwatch from './StatusSwatch';
+import DocumentRemoveControl from './DocumentRemoveControl';
+import { useRemovedDocuments } from '../utils/useRemovedDocuments';
 
-export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit, onOpenUnit }) {
+export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit, onOpenUnit, onDocumentRemoved }) {
   const { idToken } = useAuth();
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
   const units = reg.businessUnitIds || [];
+  const { isGone: isDocGone, notice: docNotice, markRemoved: markDocRemoved, focusRef: docsHeadingRef } = useRemovedDocuments(onDocumentRemoved);
 
   const download = async (doc) => {
     if (busyKey) return;
@@ -39,7 +45,7 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
 
   return (
     <section aria-label="Status by Business Unit" className="mt-2.5 pt-2 border-t border-border-default dark:border-border-dark">
-      <p className="text-label uppercase text-text-tertiary dark:text-slate-300">Status by Business Unit</p>
+      <p ref={docsHeadingRef} tabIndex={-1} className="text-label uppercase text-text-tertiary dark:text-slate-300 focus:outline-none">Status by Business Unit</p>
       {units.length === 0 && <p className="mt-0.5 text-xs text-text-secondary dark:text-slate-300">No Business Units.</p>}
       <ul className="mt-1.5 space-y-2">
         {units.map((bu) => {
@@ -47,7 +53,7 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
           const name = buLabelByCode[bu] || bu;
           const note = (entry.note || '').trim();
           const who = entry.updatedBy ? personFor(people, entry.updatedBy) : null;
-          const docs = unitDocuments(reg, bu);
+          const docs = unitDocuments(reg, bu).filter((d) => !isDocGone(d));
           return (
             <li key={bu} className="rounded-md border border-border-default dark:border-border-dark px-2.5 py-2 space-y-1">
               <div className="flex items-center justify-between gap-2">
@@ -90,7 +96,7 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
               {docs.length > 0 && (
                 <ul aria-label={`${name} documents`} className="space-y-0.5">
                   {docs.map((doc) => (
-                    <li key={doc.key} className="flex items-center gap-2 text-[11px] text-text-secondary dark:text-slate-300">
+                    <li key={doc.key} className="flex flex-wrap items-center gap-2 text-[11px] text-text-secondary dark:text-slate-300">
                       <span className="flex-1 min-w-0 truncate" title={doc.fileName}>
                         <span className="font-semibold text-text-primary dark:text-white">{doc.fileName}</span>
                         {' · '}
@@ -105,6 +111,9 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
                       >
                         {busyKey === doc.key ? 'Downloading…' : 'Download'}
                       </button>
+                      {onDocumentRemoved && (
+                        <DocumentRemoveControl regulationId={reg.id} doc={doc} onRemoved={markDocRemoved} />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -113,6 +122,9 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
           );
         })}
       </ul>
+      <p role="status" className="mt-1 text-xs text-green-700 dark:text-green-400 empty:mt-0">
+        {docNotice}
+      </p>
       <div className="mt-1.5">
         <ErrorBanner message={error} />
       </div>

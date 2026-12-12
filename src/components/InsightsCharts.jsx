@@ -29,15 +29,27 @@
  * once for each. The pie is drawn from the sum of its slices (so it always
  * closes), percentages stay "of the regulations", and when the slices add up
  * to more than the regulations a fixed line under the chart says why.
+ *
+ * v0.14.0 (task 9c; November feedback 27c): each slice of 8% or more shows
+ * its count and percentage inside it (utils/pieLabels); smaller slices keep
+ * the legend only. Label text is white on the five pie colours (4.7:1 to
+ * 5.9:1) and navy on the grey "Other" slice (7.0:1); the slice colours are
+ * the same in light and dark mode, so the contrast is too. The numbers stay
+ * in the SVG's text description and in the legend; the drawn labels are
+ * hidden from screen readers so they aren't read twice.
  */
 import StatusSwatch from './StatusSwatch';
 import { NOT_SET, STATUS_ORDER, percent, topWithOther } from '../utils/insights';
+import { pieLabelSpots } from '../utils/pieLabels';
 
 const STATUS_FILL = { compliant: '#15803D', pending: '#F59E0B', action_needed: '#B91C1C', [NOT_SET]: '#94A3B8' };
 const STATUS_NAME = { compliant: 'Compliant', pending: 'Pending', action_needed: 'Action needed', [NOT_SET]: 'Not set' };
 
 const PIE_COLOURS = ['#0D7377', '#2563EB', '#7C3AED', '#C026D3', '#0369A1'];
 const OTHER_COLOUR = '#94A3B8';
+// v0.14.0 (task 9c): label text on each slice, chosen for AA contrast.
+const LABEL_ON_PIE = '#FFFFFF';
+const LABEL_ON_OTHER = '#0F172A';
 
 function arcPath(cx, cy, r, start, end) {
   const x1 = cx + r * Math.cos(start);
@@ -101,11 +113,12 @@ function Card({ title, children, empty, note, wide }) {
 export function PieChart({ title, rows, total, note, multiNoun }) {
   const slices = topWithOther(rows);
   const circle = slices.reduce((a, s) => a + s.count, 0) || 1; // v0.13.0: slices can exceed `total`
-  const size = 140;
+  const size = 160; // v0.14.0: 140 before; room for the numbers inside the slices
   const c = size / 2;
   const r = c - 2;
   let angle = -Math.PI / 2;
   const colour = (s, i) => (s.other ? OTHER_COLOUR : PIE_COLOURS[i % PIE_COLOURS.length]);
+  const spots = pieLabelSpots(slices, c, c, r);
 
   return (
     <Card title={title} empty={!total} note={note}>
@@ -128,6 +141,23 @@ export function PieChart({ title, rows, total, note, multiNoun }) {
               );
             })
           )}
+          {/* v0.14.0 (task 9c): count and percentage inside slices of 8% or more. */}
+          <g aria-hidden="true" className="pointer-events-none" fontFamily="inherit">
+            {slices.map((s, i) =>
+              spots[i] ? (
+                <text
+                  key={s.label}
+                  x={spots[i].x}
+                  y={spots[i].y}
+                  textAnchor="middle"
+                  fill={s.other ? LABEL_ON_OTHER : LABEL_ON_PIE}
+                >
+                  <tspan x={spots[i].x} dy="-0.15em" fontSize="13" fontWeight="700">{s.count}</tspan>
+                  <tspan x={spots[i].x} dy="1.15em" fontSize="11" fontWeight="600">{percent(s.count, total)}%</tspan>
+                </text>
+              ) : null
+            )}
+          </g>
         </svg>
         <ul className="flex-1 min-w-[10rem] space-y-1.5">
           {slices.map((s, i) => (
@@ -193,7 +223,7 @@ function countsText(counts) {
   return STATUS_ORDER.filter((k) => counts[k]).map((k) => `${counts[k]} ${STATUS_NAME[k]}`).join(', ');
 }
 
-/** T077: Business Unit statuses by due-date quarter, one stacked bar per quarter. */
+/** T077: regulation statuses by due-date quarter, one stacked bar per quarter (v0.14.0 wording, task 9b). */
 export function QuarterStatusChart({ title, rows, note }) {
   const top = rows.reduce((m, r) => Math.max(m, r.total), 0);
   return (
@@ -221,21 +251,23 @@ export function QuarterStatusChart({ title, rows, note }) {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-text-secondary dark:text-slate-400">Business Unit statuses, by the regulation&rsquo;s due date.</p>
+      <p className="text-xs text-text-secondary dark:text-slate-400">Regulation statuses, by the regulation&rsquo;s due date.</p>
     </Card>
   );
 }
 
-/** T077: Business Unit x status grid. A table: exact numbers, read row by row. */
+/**
+ * T077: Business Unit x status grid. A table: exact numbers, read row by row.
+ * v0.14.0 (task 9a; November feedback 25e): no Total column.
+ */
 export function UnitStatusGrid({ title, rows, note }) {
   const totals = Object.fromEntries(STATUS_ORDER.map((k) => [k, rows.reduce((sum, r) => sum + r.counts[k], 0)]));
-  const all = rows.reduce((sum, r) => sum + r.total, 0);
   const cell = 'px-3 py-1.5 text-right tabular-nums';
   return (
     <Card title={title} empty={!rows.length} note={note} wide>
       <div className="overflow-x-auto">
         <table className="w-full text-body">
-          <caption className="sr-only">{title}: Business Unit statuses per Business Unit and status</caption>
+          <caption className="sr-only">{title}: regulation statuses per Business Unit and status</caption>
           <thead>
             <tr className="border-b border-border-default dark:border-border-dark">
               <th scope="col" className="px-3 py-1.5 text-left text-label uppercase text-text-secondary dark:text-slate-300">Business Unit</th>
@@ -247,7 +279,6 @@ export function UnitStatusGrid({ title, rows, note }) {
                   </span>
                 </th>
               ))}
-              <th scope="col" className="px-3 py-1.5 text-right text-label uppercase text-text-secondary dark:text-slate-300">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -268,7 +299,6 @@ export function UnitStatusGrid({ title, rows, note }) {
                     {row.counts[k] || <span aria-label="none">&ndash;</span>}
                   </td>
                 ))}
-                <td className={`${cell} font-semibold text-text-primary dark:text-white`}>{row.total}</td>
               </tr>
             ))}
           </tbody>
@@ -279,7 +309,6 @@ export function UnitStatusGrid({ title, rows, note }) {
                 {STATUS_ORDER.map((k) => (
                   <td key={k} className={`${cell} font-semibold text-text-primary dark:text-white`}>{totals[k]}</td>
                 ))}
-                <td className={`${cell} font-semibold text-text-primary dark:text-white`}>{all}</td>
               </tr>
             </tfoot>
           )}

@@ -4,13 +4,19 @@
  * regulation). Opens AiSummaryDialog. Visible text "AI" with a spark mark,
  * so it is recognisable without hovering; the accessible name says what it
  * does and for which regulation.
+ *
+ * v0.14.0 (task 7; Nov 29 P6): the one AI button, wherever an AI summary
+ * opens: the Roadmap, the Dashboard and Insights (its Compliance Overview,
+ * which used "View summary" text links until v0.14.0). For a summary that
+ * isn't one regulation's, pass `label` (the accessible name) and `onClick`
+ * instead of `reg` and `onOpen`.
  */
-export default function AiSummaryButton({ reg, onOpen }) {
+export default function AiSummaryButton({ reg, onOpen, label, onClick }) {
   return (
     <button
       type="button"
-      onClick={() => onOpen(reg)}
-      aria-label={`AI summary of ${reg.title}`}
+      onClick={onClick || (() => onOpen(reg))}
+      aria-label={label || `AI summary of ${reg.title}`}
       title="AI summary"
       className="flex-none inline-flex items-center gap-0.5 text-[11px] font-semibold leading-none px-1.5 py-1 rounded border border-border-default dark:border-border-dark text-brand-teal dark:text-teal-300 hover:border-brand-teal hover:bg-brand-teal hover:text-white dark:hover:border-teal-300 dark:hover:bg-teal-300 dark:hover:text-brand-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
     >
