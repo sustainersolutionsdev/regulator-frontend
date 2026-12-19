@@ -77,3 +77,64 @@ export function relatedLine(reg, regsById) {
 export function regulationsById(regulations) {
   return new Map((regulations || []).map((r) => [r.id, r]));
 }
+
+// --- v0.15.0 (v0.14.0 test note 6) ------------------------------------------------
+
+const MAX_DEPTH = 3;
+
+/**
+ * How far to indent each row placed by placeRelatedBelow: 0 for a row in
+ * its own place, 1 for a version directly under its original, 2 under that
+ * one, and so on (at most MAX_DEPTH). Keyed like placeRelatedBelow (the id,
+ * or id:unit in the By Business Unit view). Use it only in the orders that
+ * place related regulations below (Roadmap by due date, Dashboard default).
+ */
+export function relatedDepths(rows) {
+  const list = rows || [];
+  const present = new Set(list.map((r) => keyOf(r)));
+  const depth = new Map();
+  for (const row of list) {
+    const anchor = anchorKey(row, present);
+    depth.set(keyOf(row), anchor && depth.has(anchor) ? Math.min(depth.get(anchor) + 1, MAX_DEPTH) : 0);
+  }
+  return depth;
+}
+
+/** The key relatedDepths uses for a row. */
+export function relatedKey(row) {
+  return keyOf(row);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function dueLabel(dueDate) {
+  const m = /^(\d{4})-(\d{2})/.exec(dueDate || '');
+  return m ? `due ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : 'no due date';
+}
+
+/**
+ * The Edit panel's "Related to" choices: every other regulation, labelled
+ * "<name> · due <Mon YYYY>" (two with the same label get " (2)", " (3)"),
+ * sorted by label. Returns { labels, idOf(label), labelOf(id) }.
+ */
+export function relatedChoices(reg, regulations) {
+  const others = (regulations || []).filter((r) => r.id !== reg?.id && !r.hidden);
+  const rows = others
+    .map((r) => ({ id: r.id, base: `${nameOf(r) || 'Untitled'} · ${dueLabel(r.dueDate)}` }))
+    .sort((a, b) => a.base.localeCompare(b.base, undefined, { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id));
+  const seen = new Map();
+  const byLabel = new Map();
+  const byId = new Map();
+  for (const { id, base } of rows) {
+    const n = (seen.get(base.toLowerCase()) || 0) + 1;
+    seen.set(base.toLowerCase(), n);
+    const label = n === 1 ? base : `${base} (${n})`;
+    byLabel.set(label.toLowerCase(), id);
+    byId.set(id, label);
+  }
+  return {
+    labels: [...byId.values()],
+    idOf: (label) => byLabel.get(String(label).toLowerCase()) || null,
+    labelOf: (id) => byId.get(id) || null,
+  };
+}

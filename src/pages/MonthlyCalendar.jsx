@@ -430,6 +430,7 @@ export default function MonthlyCalendar() {
         <RegulationEditPanel
           regulation={editing}
           businessUnits={businessUnits}
+          regulations={regulations}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { addRegulationDocument, updateRegulation, removeRegulation, RegulationApiError } from '../api/regulationsApi';
 import DomainSelect from './DomainSelect';
@@ -13,6 +13,8 @@ import { documentProblem } from '../constants/documents';
 import ErrorBanner from './ErrorBanner';
 import DocumentRemoveControl from './DocumentRemoveControl';
 import { useRemovedDocuments } from '../utils/useRemovedDocuments';
+import OptionCombobox from './OptionCombobox';
+import { relatedChoices } from '../utils/relatedOrder';
 
 /**
  * RegulationEditPanel - edit or remove one regulation (T014, FR-1.4).
@@ -47,6 +49,14 @@ import { useRemovedDocuments } from '../utils/useRemovedDocuments';
  *   onSaved(info)  called after a successful save or removal, or on closing
  *                  after a document was added or removed. v0.14.0: info is
  *                  { removed: true } when the regulation itself was removed.
+ *   regulations    v0.15.0: every regulation on the screen, for "Related to"
+ *                  (left out: the field isn't shown)
+ *
+ * v0.15.0 (v0.14.0 test note 6): "Related to" links this regulation to
+ * earlier ones (an amendment, a revision), so regulations added before
+ * v0.14.0 can be grouped too: it then sits directly below them on the
+ * Roadmap and the Dashboard. Saved as related_to (the server refuses a
+ * loop); no alert email.
  */
 
 const fieldLabel = 'block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1';
@@ -66,6 +76,7 @@ function initialForm(reg) {
     businessUnitIds: [...(reg.businessUnitIds || [])],
     notes: reg.notes || '',
     addToRoadmapDashboard: reg.addToRoadmapDashboard === true,
+    relatedTo: [...(reg.relatedTo || [])], // v0.15.0: ids
   };
 }
 
@@ -91,10 +102,11 @@ function changedFields(original, form) {
   const before = locationPayload(original);
   const after = locationPayload(form);
   if (['regions', 'states', 'countries'].some((k) => !same(before[k], after[k]))) Object.assign(out, after);
+  if (!same(original.relatedTo, form.relatedTo)) out.related_to = form.relatedTo; // v0.15.0
   return out;
 }
 
-export default function RegulationEditPanel({ regulation, businessUnits, onClose, onSaved }) {
+export default function RegulationEditPanel({ regulation, businessUnits, regulations, onClose, onSaved }) {
   const { idToken } = useAuth();
   const dialogRef = useRef(null);
   const titleId = useId();
@@ -108,10 +120,14 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
     state: useId(),
     region: useId(),
     notes: useId(),
+    related: useId(),
+    relatedHint: useId(),
     docs: useId(),
   };
 
   const [original] = useState(() => initialForm(regulation));
+  // v0.15.0: "Related to" choices (other regulations, labelled by name and due month).
+  const related = useMemo(() => relatedChoices(regulation, regulations), [regulation, regulations]);
   const [form, setForm] = useState(() => initialForm(regulation));
   const [saving, setSaving] = useState(false);
   const [dueOk, setDueOk] = useState(true);
@@ -327,6 +343,26 @@ export default function RegulationEditPanel({ regulation, businessUnits, onClose
               ))}
             </div>
           </fieldset>
+
+          {regulations && related.labels.length > 0 && (
+            <div>
+              <label htmlFor={ids.related} className={fieldLabel}>Related to (earlier versions)</label>
+              <OptionCombobox
+                multiple
+                id={ids.related}
+                value={form.relatedTo.map((id) => related.labelOf(id)).filter(Boolean)}
+                onChange={(labels) => set({ relatedTo: labels.map((l) => related.idOf(l)).filter(Boolean) })}
+                choices={related.labels}
+                noun="regulation"
+                nounPlural="regulations"
+                allowOther={false}
+                describedBy={ids.relatedHint}
+              />
+              <p id={ids.relatedHint} className="mt-1 text-xs text-text-tertiary dark:text-slate-400">
+                For an amendment or a revision: it is shown directly below the regulation it relates to.
+              </p>
+            </div>
+          )}
 
           <div>
             <label htmlFor={ids.notes} className={fieldLabel}>Notes</label>

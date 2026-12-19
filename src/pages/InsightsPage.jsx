@@ -41,7 +41,7 @@ import ErrorBanner from '../components/ErrorBanner';
 import RegulationFilterBar from '../components/RegulationFilterBar';
 import StatusSwatch from '../components/StatusSwatch';
 import InsightSummaryDialog from '../components/InsightSummaryDialog';
-import AiSummaryButton from '../components/AiSummaryButton';
+import AiSummaryButton, { AiIcon } from '../components/AiSummaryButton';
 import { BarChart, PieChart, QuarterStatusChart, UnitStatusGrid } from '../components/InsightsCharts';
 import { statusLabel } from '../constants/status';
 import {
@@ -301,8 +301,10 @@ export default function InsightsPage() {
                   type="button"
                   onClick={toggleNotes}
                   aria-pressed={notesOn}
-                  className="rounded-md px-3 py-1.5 text-body font-medium border border-brand-teal text-brand-teal dark:text-teal-300 dark:border-teal-300 aria-pressed:bg-brand-teal aria-pressed:text-white dark:aria-pressed:bg-teal-700 dark:aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-body font-medium border border-brand-teal text-brand-teal dark:text-teal-300 dark:border-teal-300 aria-pressed:bg-brand-teal aria-pressed:text-white dark:aria-pressed:bg-teal-700 dark:aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                 >
+                  {/* v0.15.0 (v0.14.0 test note 10): the same AI icon as the AI buttons. */}
+                  <AiIcon size={13} />
                   {notesOn ? 'Hide AI notes' : 'Add AI notes to the charts'}
                 </button>
               )}

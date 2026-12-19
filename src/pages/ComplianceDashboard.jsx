@@ -43,6 +43,7 @@ import {
   visibleDocuments,
   writeSortToSearchParams,
   writeViewToSearchParams,
+  DEFAULT_SORT,
 } from '../utils/dashboardTable';
 import { buildExportModel, exportFileName } from '../utils/dashboardExport';
 import { buildDashboardExcel } from '../utils/exportExcel';
@@ -50,7 +51,7 @@ import { buildDashboardPdf } from '../utils/exportPdf';
 import { saveBlob } from '../utils/saveBlob';
 import { useHoverPopover } from '../utils/useHoverPopover';
 import { useFitToWindow } from '../utils/useFitToWindow';
-import { regulationsById, relatedLine } from '../utils/relatedOrder';
+import { regulationsById, relatedDepths, relatedKey, relatedLine } from '../utils/relatedOrder';
 
 /**
  * ComplianceDashboard - Screen 7 (T017 table, T018 status, T019 filters,
@@ -216,11 +217,15 @@ function ViewSwitch({ view, onChange }) {
  * T064: the regulation's name opens its pop-up - a preview on hover, pinned on
  * click or Enter, as on the Roadmap. T066: no record ID.
  */
-function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary, onEdit, relatedText }) {
+function RegulationCell({ reg, isOpen, onHover, onLeave, onToggle, onClose, onSummary, onEdit, relatedText, depth = 0 }) {
   const name = displayName(reg);
   return (
     <th scope="row" className={`${CELL} ${STICKY} text-left font-normal min-w-[12rem] max-w-[18rem]`}>
-      <div className="flex items-center gap-1.5">
+      {/* v0.15.0 (v0.14.0 test note 6): a version placed under its original is indented (with "Related to ..." below). */}
+      <div className="flex items-center gap-1.5" style={depth ? { paddingLeft: `${depth}rem` } : undefined}>
+        {depth > 0 && (
+          <span aria-hidden="true" className="flex-none text-text-tertiary dark:text-slate-400">↳</span>
+        )}
         <button
           type="button"
           data-reg-trigger={reg.id}
@@ -510,6 +515,11 @@ export default function ComplianceDashboard() {
   const regsById = useMemo(() => regulationsById(regulations), [regulations]);
   const filtersActive = countActiveFilters(filters) > 0;
   const rows = useMemo(() => sortRegulations(filtered, sort), [filtered, sort]);
+  // v0.15.0: indent only in the default order, where versions sit under their original.
+  const depths = useMemo(
+    () => (sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir ? relatedDepths(rows) : null),
+    [rows, sort]
+  );
 
   const noun = view === 'bu' ? 'Business Unit rows' : 'regulations';
   const countLabel = filtersActive ? `${filtered.length} of ${allRows.length} ${noun} match` : `${allRows.length} ${noun}`;
@@ -760,7 +770,7 @@ export default function ComplianceDashboard() {
                     const updated = formatTimestamp(entry.updatedAt) || formatTimestamp(reg.lastUpdated);
                     return (
                       <tr key={reg.rowKey} className="border-t border-border-default dark:border-border-dark">
-                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} />
+                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} depth={depths?.get(relatedKey(reg)) || 0} />
                         <td className={`${CELL} whitespace-nowrap`}>
                           {unitName}
                           {buLabelByCode[reg.rowBu] && (
@@ -791,7 +801,7 @@ export default function ComplianceDashboard() {
 
                   return (
                     <tr key={reg.id} className="border-t border-border-default dark:border-border-dark">
-                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} />
+                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} depth={depths?.get(relatedKey(reg)) || 0} />
                       {dueCell}
                       <TextCell value={reg.domain} />
                       <CountryCell countries={countriesOf(reg)} />
@@ -865,6 +875,7 @@ export default function ComplianceDashboard() {
         <RegulationEditPanel
           regulation={editing}
           businessUnits={businessUnits}
+          regulations={regulations}
           onClose={() => setEditing(null)}
           onSaved={(info) => {
             setEditing(null);
