@@ -2,8 +2,12 @@ import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { fetchUsers, resendInvitation, UserApiError } from '../api/usersApi';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
+import { fetchRegulations } from '../api/regulationsApi';
+import { DOMAIN_OPTIONS } from '../constants/domains';
 import ErrorBanner from '../components/ErrorBanner';
 import AddUsersForm from '../components/AddUsersForm';
+import EditPersonDialog from '../components/EditPersonDialog';
+import { applyPayload, domainChoices, domainLabels, unitLabels } from '../utils/personScope';
 
 const ROLE_CONFIG = {
   admin: { label: 'Admin', bg: 'bg-brand-teal/10 dark:bg-brand-teal/20', text: 'text-brand-teal dark:text-teal-300', border: 'border-brand-teal/30', dot: 'bg-brand-teal' },
@@ -77,8 +81,14 @@ function ResendInvitation({ user, idToken }) {
   );
 }
 
-function UserCard({ user, buLabelByCode, canConfigure, idToken }) {
-  const buLabels = (user.businessUnitIds || []).map((code) => buLabelByCode[code] || code);
+const chipClass =
+  'text-[10px] px-1.5 py-0.5 rounded bg-surface-muted dark:bg-slate-800 text-text-secondary dark:text-slate-300 border border-border-default dark:border-border-dark';
+
+function UserCard({ user, buLabelByCode, canConfigure, idToken, onEdit }) {
+  // v0.15.0 (T085): "All Business Units" instead of a list, and an SME's domains.
+  const buLabels = unitLabels(user, buLabelByCode);
+  const domains = domainLabels(user);
+  const name = user.displayName || user.email;
 
   return (
     <article className="flex flex-col bg-surface-card dark:bg-surface-card-dark border border-border-default dark:border-border-dark rounded-lg p-4">
@@ -96,19 +106,37 @@ function UserCard({ user, buLabelByCode, canConfigure, idToken }) {
         </div>
       </div>
 
-      <div className="mb-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <RoleBadge role={user.role} />
+        {canConfigure && (
+          <button
+            type="button"
+            onClick={() => onEdit(user)}
+            aria-label={`Edit ${name}: role, Business Units${user.role === 'sme' ? ' and domains' : ''}`}
+            className="text-xs px-2 py-0.5 rounded border border-border-default dark:border-border-dark text-text-secondary dark:text-slate-300 hover:border-brand-teal hover:text-brand-teal dark:hover:border-teal-300 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          >
+            Edit
+          </button>
+        )}
       </div>
 
-      <div className="flex flex-wrap gap-1 mt-auto pt-2 border-t border-border-default dark:border-border-dark">
-        {buLabels.length === 0 ? (
-          <span className="text-[11px] text-text-secondary dark:text-slate-400">No Business Unit assigned</span>
-        ) : (
-          buLabels.map((label, i) => (
-            <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-surface-muted dark:bg-slate-800 text-text-secondary dark:text-slate-300 border border-border-default dark:border-border-dark">
-              {label}
-            </span>
-          ))
+      <div className="mt-auto pt-2 border-t border-border-default dark:border-border-dark space-y-1.5">
+        <div className="flex flex-wrap gap-1" aria-label={`Business Units: ${buLabels.join(', ') || 'none'}`} role="group">
+          {buLabels.length === 0 ? (
+            <span className="text-[11px] text-text-secondary dark:text-slate-400">No Business Unit assigned</span>
+          ) : (
+            buLabels.map((label, i) => (
+              <span key={i} className={chipClass}>{label}</span>
+            ))
+          )}
+        </div>
+        {domains.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Email domains: ${domains.join(', ')}`}>
+            <span className="text-[10px] uppercase tracking-wide text-text-tertiary dark:text-slate-400 mr-0.5" aria-hidden="true">Domains</span>
+            {domains.map((label) => (
+              <span key={label} className={`${chipClass} border-violet-200 dark:border-violet-700`}>{label}</span>
+            ))}
+          </div>
         )}
       </div>
       {canConfigure && <ResendInvitation user={user} idToken={idToken} />}
@@ -117,7 +145,7 @@ function UserCard({ user, buLabelByCode, canConfigure, idToken }) {
 }
 
 export default function PeopleDirectory() {
-  const { idToken, claims } = useAuth();
+  const { idToken, claims, user: me } = useAuth();
 
   const [users, setUsers] = useState([]);
   const [businessUnits, setBusinessUnits] = useState([]);
@@ -129,6 +157,9 @@ export default function PeopleDirectory() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('All Roles');
   const [sort, setSort] = useState('name-asc');
+  const [editing, setEditing] = useState(null); // the person in the Edit dialog
+  const [savedMessage, setSavedMessage] = useState('');
+  const [regDomains, setRegDomains] = useState([]); // domains in use on regulations, for the SME picker
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
 
@@ -155,6 +186,26 @@ export default function PeopleDirectory() {
       cancelled = true;
     };
   }, [idToken, reloadKey]);
+
+  // v0.15.0 (T071): the SME domain picker also offers domains already in use.
+  // Not needed to show the page, so a failure here is silent.
+  useEffect(() => {
+    if (!idToken || !canConfigure) return undefined;
+    let cancelled = false;
+    fetchRegulations(idToken)
+      .then((regs) => {
+        if (!cancelled) setRegDomains((regs || []).filter((r) => !r.hidden).map((r) => r.domain));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [idToken, canConfigure]);
+
+  const domainOptions = useMemo(
+    () => domainChoices(DOMAIN_OPTIONS, [...regDomains, ...users.flatMap((u) => (u.role === 'sme' ? u.domains || [] : []))]),
+    [regDomains, users]
+  );
 
   const buLabelByCode = useMemo(
     () => Object.fromEntries(businessUnits.map((bu) => [bu.code, bu.label])),
@@ -194,7 +245,7 @@ export default function PeopleDirectory() {
       {canConfigure && (
         <section className="bg-surface-card dark:bg-surface-card-dark border border-border-default dark:border-border-dark rounded-lg p-5">
           <h2 className="text-h3 text-brand-navy dark:text-white mb-3">Add User</h2>
-          <AddUsersForm onUserAdded={() => setReloadKey((k) => k + 1)} />
+          <AddUsersForm onUserAdded={() => setReloadKey((k) => k + 1)} domainOptions={domainOptions} />
         </section>
       )}
 
@@ -249,6 +300,10 @@ export default function PeopleDirectory() {
           </div>
         </div>
 
+        <p role="status" className="sr-only">{savedMessage}</p>
+        {savedMessage && (
+          <p aria-hidden="true" className="mb-4 text-body text-green-700 dark:text-green-400">{savedMessage}</p>
+        )}
         {loading && <p className="text-body text-text-secondary dark:text-slate-400">Loading...</p>}
         <ErrorBanner message={loadError} />
 
@@ -261,13 +316,42 @@ export default function PeopleDirectory() {
             <ul role="list" aria-label="User directory" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map((u) => (
                 <li key={u.id} className="contents">
-                  <UserCard user={u} buLabelByCode={buLabelByCode} canConfigure={canConfigure} idToken={idToken} />
+                  <UserCard
+                    user={u}
+                    buLabelByCode={buLabelByCode}
+                    canConfigure={canConfigure}
+                    idToken={idToken}
+                    onEdit={(person) => {
+                      setSavedMessage('');
+                      setEditing(person);
+                    }}
+                  />
                 </li>
               ))}
             </ul>
           )
         )}
       </section>
+
+      {editing && (
+        <EditPersonDialog
+          person={editing}
+          isSelf={editing.id === me?.uid}
+          businessUnits={businessUnits}
+          buLoadError={null}
+          domainOptions={domainOptions}
+          idToken={idToken}
+          onClose={() => setEditing(null)}
+          onSaved={(updated, payload) => {
+            const codes = businessUnits.map((bu) => bu.code);
+            setUsers((prev) =>
+              prev.map((p) => (p.id === editing.id ? { ...applyPayload(p, payload, codes), ...(updated || {}) } : p))
+            );
+            setSavedMessage(`Saved changes for ${editing.displayName || editing.email}.`);
+            setEditing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

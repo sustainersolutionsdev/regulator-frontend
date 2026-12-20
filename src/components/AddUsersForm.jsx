@@ -2,15 +2,14 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { fetchBusinessUnits } from '../api/businessUnitsApi';
 import { createUser, UserApiError } from '../api/usersApi';
+import { scopeErrors, scopePayload } from '../utils/personScope';
 import ErrorBanner from './ErrorBanner';
+import PersonScopeFields from './PersonScopeFields';
 
-const ROLE_OPTIONS = [
-  { value: 'user', label: 'User' },
-  { value: 'sme', label: 'SME' },
-  { value: 'admin', label: 'Admin' },
-];
+// v0.15.0 (T085, DL-24): "All Business Units" for a User; an SME's domains.
+const EMPTY_SCOPE = { role: 'user', allUnits: false, unitIds: [], allDomains: true, domains: [] };
 
-export default function AddUsersForm({ onUserAdded }) {
+export default function AddUsersForm({ onUserAdded, domainOptions }) {
   const { idToken, claims } = useAuth();
 
   const [businessUnits, setBusinessUnits] = useState([]);
@@ -19,8 +18,7 @@ export default function AddUsersForm({ onUserAdded }) {
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [title, setTitle] = useState('');
-  const [role, setRole] = useState('user');
-  const [selectedBuIds, setSelectedBuIds] = useState([]);
+  const [scope, setScope] = useState(EMPTY_SCOPE);
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -28,7 +26,6 @@ export default function AddUsersForm({ onUserAdded }) {
   const [successMessage, setSuccessMessage] = useState(null);
 
   const canConfigure = claims?.role === 'admin' || claims?.role === 'sme';
-  const isAllBuRole = role === 'admin' || role === 'sme';
 
   useEffect(() => {
     if (!idToken) return;
@@ -37,26 +34,14 @@ export default function AddUsersForm({ onUserAdded }) {
       .catch(() => setBuLoadError('Failed to load Business Units for assignment.'));
   }, [idToken]);
 
-  const handleRoleChange = (newRole) => {
-    setRole(newRole);
-    if (newRole === 'admin' || newRole === 'sme') {
-      setSelectedBuIds([]);
-    }
-  };
-
-  const toggleBu = (buId) => {
-    setSelectedBuIds((prev) =>
-      prev.includes(buId) ? prev.filter((id) => id !== buId) : [...prev, buId]
-    );
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError(null);
     setSuccessMessage(null);
 
-    if (role === 'user' && selectedBuIds.length === 0) {
-      setSubmitError('Select at least one Business Unit for a User role.');
+    const problems = scopeErrors(scope);
+    if (problems.length) {
+      setSubmitError(problems.join(' '));
       return;
     }
 
@@ -66,16 +51,14 @@ export default function AddUsersForm({ onUserAdded }) {
         email: email.trim(),
         displayName: displayName.trim(),
         title: title.trim(),
-        role,
-        businessUnitIds: selectedBuIds,
         notes: notes.trim(),
+        ...scopePayload(scope),
       });
       setSuccessMessage(`Invitation email sent to ${email.trim()}. It has a “Set my password” button that works for 1 hour; after that they can use “Forgot password?” on the sign-in page.`);
       setEmail('');
       setDisplayName('');
       setTitle('');
-      setRole('user');
-      setSelectedBuIds([]);
+      setScope(EMPTY_SCOPE);
       setNotes('');
       onUserAdded?.(result);
     } catch (err) {
@@ -137,51 +120,13 @@ export default function AddUsersForm({ onUserAdded }) {
         />
       </div>
 
-      <div>
-        <label htmlFor="user_role" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
-          Role
-        </label>
-        <select
-          id="user_role"
-          value={role}
-          onChange={(e) => handleRoleChange(e.target.value)}
-          className="border border-border-default dark:border-border-dark dark:bg-surface-muted-dark dark:text-white rounded-md px-3 py-2 text-body w-full focus:outline-none focus:ring-2 focus:ring-brand-teal focus:border-transparent"
-        >
-          {ROLE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>{opt.label}</option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <span id="bu-assignment-label" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">Business Unit Assignment</span>
-        {isAllBuRole ? (
-          <p className="text-body text-text-secondary dark:text-slate-400">
-            All Business Units, tenant-wide (fixed for Admin/SME).
-          </p>
-        ) : (
-          <>
-            <ErrorBanner message={buLoadError} />
-            {businessUnits.length === 0 && !buLoadError && (
-              <p className="text-body text-text-tertiary dark:text-slate-300">Loading Business Units...</p>
-            )}
-            <div className="space-y-1.5" role="group" aria-labelledby="bu-assignment-label">
-              {businessUnits.map((bu) => (
-                <label key={bu.id} className="flex items-center gap-2 text-body text-text-primary dark:text-white">
-                  <input
-                    type="checkbox"
-                    checked={selectedBuIds.includes(bu.id)}
-                    onChange={() => toggleBu(bu.id)}
-                    className="rounded border-border-default dark:border-border-dark focus:ring-2 focus:ring-brand-teal"
-                  />
-                  <span className="cfr text-brand-teal dark:text-teal-300">{bu.code}</span>
-                  <span className="text-text-secondary dark:text-slate-400">{bu.label}</span>
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      <PersonScopeFields
+        form={scope}
+        onChange={(patch) => setScope((prev) => ({ ...prev, ...patch }))}
+        businessUnits={businessUnits}
+        buLoadError={buLoadError}
+        domainOptions={domainOptions}
+      />
 
       <div>
         <label htmlFor="user_notes" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">

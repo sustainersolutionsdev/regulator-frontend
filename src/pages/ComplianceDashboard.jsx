@@ -543,7 +543,9 @@ export default function ComplianceDashboard() {
     [rows, view, businessUnits, filters, filterOptions, sortDescription, user, allRows.length]
   );
 
-  const canEditUnit = useCallback((bu) => isAdminOrSme || myUnits.includes(bu), [isAdminOrSme, myUnits]);
+  // v0.15.0 (T085): a User with "All Business Units" may update every unit.
+  const allMyUnits = isAdminOrSme || claims?.allBusinessUnits === true;
+  const canEditUnit = useCallback((bu) => allMyUnits || myUnits.includes(bu), [allMyUnits, myUnits]);
 
   // --- T064: regulation pop-up (same behaviour as the Roadmap) --------------
   const openUnit = (id, bu) => {

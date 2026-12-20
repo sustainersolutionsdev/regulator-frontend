@@ -10,7 +10,11 @@ export function fetchUsers(idToken) {
   return apiRequest('/users', { idToken });
 }
 
-export function createUser(idToken, { email, displayName, title, role, businessUnitIds, notes }) {
+/**
+ * createUser - scope fields as built by utils/personScope.scopePayload
+ * (v0.15.0): role, business_unit_ids, all_business_units, domains, all_domains.
+ */
+export function createUser(idToken, { email, displayName, title, notes, ...scope }) {
   return apiRequest('/users', {
     method: 'POST',
     idToken,
@@ -18,11 +22,20 @@ export function createUser(idToken, { email, displayName, title, role, businessU
       email,
       display_name: displayName,
       title,
-      role,
-      business_unit_ids: businessUnitIds,
       notes,
+      ...scope,
     },
   });
+}
+
+/**
+ * updatePerson - v0.15.0 (T071, T085): Admin/SME change someone's role,
+ * Business Units and (SME) domains. Body: scopePayload(form). Returns the
+ * updated directory record. Their screens follow at their next sign-in or
+ * within an hour; their emails at once (brief R6).
+ */
+export function updatePerson(idToken, uid, scope) {
+  return apiRequest(`/users/${encodeURIComponent(uid)}`, { method: 'PATCH', idToken, body: scope });
 }
 
 /**
