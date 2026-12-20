@@ -73,3 +73,35 @@ test('the Dashboard places related regulations below only in its default order',
   assert.deepEqual(ids(sortRegulations(regs, { key: 'name', dir: 'asc' })), ['A', 'B', 'X']);
   assert.deepEqual(ids(sortRegulations([...regs].reverse(), { key: 'added', dir: 'asc' })).length, 3);
 });
+
+// --- v0.15.0 (v0.14.0 test note 6) ---
+
+test('relatedDepths indents each version under its original, chains deeper', async () => {
+  const { relatedDepths, relatedKey } = await import('./relatedOrder.js');
+  const placed = placeRelatedBelow([reg('A', '1'), reg('X', '2'), reg('C', '3', ['B']), reg('B', '4', ['A'])]);
+  const depth = relatedDepths(placed);
+  assert.deepEqual(placed.map((r) => [r.id, depth.get(relatedKey(r))]), [['A', 0], ['B', 1], ['C', 2], ['X', 0]]);
+  const filtered = relatedDepths([reg('X', '1'), reg('B', '2', ['A'])]); // original filtered out
+  assert.equal(filtered.get('B'), 0);
+});
+
+test('relatedChoices labels every other regulation by name and due month, uniquely', async () => {
+  const { relatedChoices } = await import('./relatedOrder.js');
+  const regs = [
+    reg('v1', '2026-09-01', [], { title: 'Vietnam chemical inventory regulation' }),
+    reg('v2', '2027-01-15', [], { title: 'Vietnam chemical inventory regulation 2026 revision' }),
+    reg('d1', '2027-03-01', [], { title: '40 CFR 261.11' }),
+    reg('d2', '2027-03-20', [], { title: '40 CFR 261.11' }),
+    reg('gone', '2027-01-01', [], { title: 'Removed', hidden: true }),
+  ];
+  const c = relatedChoices(regs[1], regs);
+  assert.deepEqual(c.labels, [
+    '40 CFR 261.11 · due Mar 2027',
+    '40 CFR 261.11 · due Mar 2027 (2)',
+    'Vietnam chemical inventory regulation · due Sep 2026',
+  ]);
+  assert.equal(c.idOf('vietnam chemical inventory regulation · due sep 2026'), 'v1');
+  assert.equal(c.labelOf('d2'), '40 CFR 261.11 · due Mar 2027 (2)');
+  assert.equal(c.idOf('nothing'), null);
+  assert.equal(c.labelOf('v2'), null); // not itself
+});

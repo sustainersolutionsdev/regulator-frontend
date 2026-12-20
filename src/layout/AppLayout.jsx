@@ -54,7 +54,8 @@ function useIdentity() {
   const name = profile?.displayName || profile?.email || user?.email || '';
   const role = ROLE_NAMES[claims?.role] || claims?.role || '';
   const units = (claims?.businessUnitIds || []).map((code) => unitNames[code] || code);
-  const scope = isUser ? units.join(', ') || 'no Business Units' : 'all Business Units';
+  const allUnits = !isUser || claims?.allBusinessUnits === true; // v0.15.0 (T085)
+  const scope = allUnits ? 'all Business Units' : units.join(', ') || 'no Business Units';
   const initials =
     name
       .replace(/@.*/, '')

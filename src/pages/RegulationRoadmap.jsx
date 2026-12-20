@@ -17,7 +17,7 @@ import {
 } from '../utils/roadmapView';
 import { useHoverPopover } from '../utils/useHoverPopover';
 import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
-import { regulationsById, relatedLine } from '../utils/relatedOrder';
+import { regulationsById, relatedDepths, relatedLine } from '../utils/relatedOrder';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
 import RegulationEditPanel from '../components/RegulationEditPanel';
 import RegulationPopover from '../components/RegulationPopover';
@@ -101,7 +101,7 @@ function displayName(reg) {
   return (reg.abbreviatedTitle || '').trim() || reg.title;
 }
 
-function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary, onDocumentRemoved, relatedText }) {
+function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggle, onClose, buLabelByCode, onEdit, onEditFromPopover, onSummary, onDocumentRemoved, relatedText, depth = 0 }) {
   const name = displayName(reg);
   const isOpen = open?.id === reg.id;
   const popoverId = `roadmap-pop-${reg.id}`;
@@ -123,7 +123,11 @@ function RoadmapRow({ reg, years, todayPosition, open, onHover, onLeave, onToggl
   return (
     <li className="flex items-stretch border-t border-border-default dark:border-border-dark">
       <div className={`${NAME_COLUMN} px-3 py-2.5 border-r border-border-default dark:border-border-dark`}>
-        <div className="flex items-start gap-1.5">
+        {/* v0.15.0 (v0.14.0 test note 6): a version placed under its original is indented. */}
+        <div className="flex items-start gap-1.5" style={depth ? { paddingLeft: `${depth}rem` } : undefined}>
+          {depth > 0 && (
+            <span aria-hidden="true" className="flex-none mt-0.5 text-text-tertiary dark:text-slate-400">↳</span>
+          )}
           <span className="flex-none mt-0.5 empty:hidden">
             <CountryFlag country={reg.countries || []} labelled />
           </span>
@@ -313,6 +317,8 @@ export default function RegulationRoadmap() {
     [filtered, startYear, years]
   );
   const visible = useMemo(() => sortRoadmapRows(byDueDate, sort, displayName), [byDueDate, sort]);
+  // v0.15.0: indent versions only in the due-date order, where they sit under their original.
+  const depths = useMemo(() => (sort === 'due' ? relatedDepths(visible) : null), [visible, sort]);
 
   const todayPosition = positionInWindow(new Date(), startYear, years);
   const endYear = startYear + years - 1;
@@ -480,6 +486,7 @@ export default function RegulationRoadmap() {
                       onEdit={canEdit ? () => setEditing(reg) : undefined}
                       onDocumentRemoved={canEdit ? () => setReloadKey((k) => k + 1) : undefined}
                       relatedText={relatedLine(reg, regsById)}
+                      depth={depths?.get(reg.id) || 0}
                       onEditFromPopover={
                         canEdit
                           ? () => {
@@ -525,6 +532,7 @@ export default function RegulationRoadmap() {
         <RegulationEditPanel
           regulation={editing}
           businessUnits={businessUnits}
+          regulations={regulations}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

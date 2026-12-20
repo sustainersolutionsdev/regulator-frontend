@@ -13,7 +13,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [idToken, setIdToken] = useState(null);
-  const [claims, setClaims] = useState(null); // { role, tenant_id, businessUnitIds }
+  const [claims, setClaims] = useState(null); // { role, tenantId, businessUnitIds, allBusinessUnits }
   const [loading, setLoading] = useState(true);
   // T066 (Niranjan, Oct 27): the person's name, shown with their role.
   const [profile, setProfile] = useState(null); // { displayName, email }
@@ -43,6 +43,8 @@ export function AuthProvider({ children }) {
           role: tokenResult.claims.role,
           tenantId: tokenResult.claims.tenant_id,
           businessUnitIds: tokenResult.claims.businessUnitIds || [],
+          // v0.15.0 (T085): a User with "All Business Units" (Admin/SME always cover all).
+          allBusinessUnits: tokenResult.claims.allBusinessUnits === true,
         });
       } else {
         setUser(null);
