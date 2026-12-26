@@ -14,13 +14,11 @@
  *   due date                           -> from / to range
  *   documents                          -> with / without
  * plus Status: compliant / pending / action needed / not set. Status is per
- * Business Unit (DL-8, T020), so it is matched per unit:
- *   - a "unit row" (Dashboard, By Business Unit view: has `rowBu`) matches on
- *     its own unit's status;
- *   - a regulation row matches if ANY of its units has a selected status -
- *     only the units in the Business Unit filter, when that filter is set.
- * Business Unit filter on a unit row matches the row's own unit. The text
- * search also covers the status explanations.
+ * Business Unit (DL-8, T020), so a regulation matches if ANY of its units has
+ * a selected status - only the units in the Business Unit filter, when that
+ * filter is set. The text search also covers the status explanations.
+ * v0.16.0 (T068): a regulation with no unit has one, "Generic", which is also
+ * a choice in the Business Unit filter (utils/generic.js).
  * The Roadmap shows no status (DL-8) and passes no status filter.
  * "Add to Roadmap and Dashboard" is not a filter: it decides whether a
  * regulation is on these screens at all.
@@ -32,6 +30,7 @@ import { STATUS_VALUES, isKnownStatus, statusLabel } from '../constants/status';
 import { US_STATES } from '../constants/regions';
 import { countryName } from './countries';
 import { upgradeLocationFilters } from './locations';
+import { GENERIC, unitWithCode, unitsOf } from './generic';
 
 export const NOT_SET = '__none__'; // option for a blank Country / Region / State / Status
 
@@ -111,17 +110,14 @@ export function unitStatusKey(reg, bu) {
   return isKnownStatus(v) ? v : NOT_SET;
 }
 
-/** The units whose status counts for this row under the current BU filter. */
-function unitsInScope(reg, buFilter) {
-  if (reg.rowBu) return [reg.rowBu];
-  const units = reg.businessUnitIds || [];
-  return buFilter.length ? units.filter((bu) => buFilter.includes(bu)) : units;
+/** The units that count for this regulation under the Business Unit filter. */
+export function unitsInScope(reg, buFilter) {
+  const units = unitsOf(reg);
+  return buFilter?.length ? units.filter((bu) => buFilter.includes(bu)) : units;
 }
 
 function unitNotes(reg) {
-  const statuses = reg.buStatuses || {};
-  const units = reg.rowBu ? [reg.rowBu] : Object.keys(statuses);
-  return units.map((bu) => (statuses[bu] || {}).note);
+  return Object.values(reg.buStatuses || {}).map((entry) => (entry || {}).note);
 }
 
 export function applyFilters(regulations, filters) {
@@ -143,10 +139,7 @@ export function applyFilters(regulations, filters) {
     for (const [key, field] of Object.entries(LIST_FIELDS)) {
       if (!matchesAny(filters[key], reg[field])) return false;
     }
-    if (filters.bu.length) {
-      const regBus = reg.rowBu ? [reg.rowBu] : reg.businessUnitIds || [];
-      if (!filters.bu.some((code) => regBus.includes(code))) return false;
-    }
+    if (!unitsInScope(reg, filters.bu).length) return false;
     // Due dates are "YYYY-MM-DD", so string comparison is date order.
     const due = norm(reg.dueDate);
     if (filters.dueFrom && (!due || due < filters.dueFrom)) return false;
@@ -205,7 +198,7 @@ export function statusOptions(regulations) {
 export function businessUnitOptions(regulations, businessUnits) {
   const counts = new Map();
   for (const reg of regulations) {
-    for (const code of reg.rowBu ? [reg.rowBu] : reg.businessUnitIds || []) {
+    for (const code of unitsOf(reg)) {
       counts.set(code, (counts.get(code) || 0) + 1);
     }
   }
@@ -213,8 +206,9 @@ export function businessUnitOptions(regulations, businessUnits) {
   return [...counts.entries()]
     .map(([code, count]) => ({
       value: code,
-      label: labelByCode[code] ? `${labelByCode[code]} (${code})` : code,
+      label: unitWithCode(code, labelByCode),
       count,
     }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    // v0.16.0 (T068): Generic last, after the company's own units.
+    .sort((a, b) => (a.value === GENERIC) - (b.value === GENERIC) || a.label.localeCompare(b.label));
 }

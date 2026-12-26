@@ -18,6 +18,8 @@ import { isoToTyped } from '../utils/dateInput';
  *                (v0.13.0: State has its own filter; Country, Region and
  *                State match any of a regulation's values)
  *   resultLabel  text for the live result count, e.g. "12 of 40 shown"
+ *   action       optional button beside the count (v0.16.0, T086: "AI summary
+ *                of what's in view" on the Roadmap and the Dashboard)
  *   showStatus   include the Status filter (default true; the Roadmap passes false)
  *
  * v0.13.0:
@@ -164,7 +166,7 @@ const MULTI_FILTERS = [
   { key: 'state', label: 'State' }, // v0.13.0
 ];
 
-export default function RegulationFilterBar({ filters, onChange, options, resultLabel, showStatus = true }) {
+export default function RegulationFilterBar({ filters, onChange, options, resultLabel, showStatus = true, action = null }) {
   const searchId = useId();
   const fromId = useId();
   const toId = useId();
@@ -289,12 +291,15 @@ export default function RegulationFilterBar({ filters, onChange, options, result
           <span className="sr-only">{activeCount === 0 ? ' (no filters set)' : ' filters'}</span>
         </button>
 
-        <div
-          className="text-label text-text-tertiary dark:text-slate-300 ml-auto whitespace-nowrap"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {resultLabel}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div
+            className="text-label text-text-tertiary dark:text-slate-300 whitespace-nowrap"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {resultLabel}
+          </div>
+          {action}
         </div>
       </div>
     </section>

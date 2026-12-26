@@ -7,7 +7,7 @@ import { placeRelatedBelow, regulationsById, relatedLine } from './relatedOrder.
 import { partitionByWindow } from './roadmapDates.js';
 
 const reg = (id, dueDate, relatedTo, extra = {}) => ({ id, title: `Reg ${id}`, dueDate, relatedTo, ...extra });
-const ids = (rows) => rows.map((r) => r.rowKey || r.id);
+const ids = (rows) => rows.map((r) => r.id);
 
 test('a related regulation sits directly below the earlier one', () => {
   const rows = [reg('A', '2027-01-01'), reg('X', '2027-02-01'), reg('Y', '2027-03-01'), reg('B', '2027-04-01', ['A'])];
@@ -45,10 +45,17 @@ test('no links: the same list comes back; a loop of links loses nothing', () => 
   assert.deepEqual(placeRelatedBelow([]), []);
 });
 
-test('By Business Unit rows go below the same unit of the earlier regulation', () => {
-  const row = (id, bu, relatedTo) => ({ ...reg(id, '1', relatedTo), rowBu: bu, rowKey: `${id}:${bu}` });
-  const rows = [row('A', 'BU1'), row('A', 'BU2'), row('X', 'BU1'), row('B', 'BU1', ['A']), row('B', 'BU3', ['A'])];
-  assert.deepEqual(ids(placeRelatedBelow(rows)), ['A:BU1', 'B:BU1', 'A:BU2', 'X:BU1', 'B:BU3']);
+test('v0.16.0: with a Business Unit filter, a version stays below its original and each row carries its chosen units', async () => {
+  const { DEFAULT_SORT, chosenUnits, sortRegulations } = await import('./dashboardTable.js');
+  const regs = [
+    reg('B', '2027-09-01', ['A'], { businessUnitIds: ['BU1', 'BU3'] }),
+    reg('X', '2027-05-01', [], { businessUnitIds: ['BU1'] }),
+    reg('A', '2027-01-01', [], { businessUnitIds: ['BU1', 'BU2'] }),
+  ];
+  const rows = sortRegulations(regs, DEFAULT_SORT, ['BU1', 'BU2']);
+  assert.deepEqual(rows.map((r) => [r.id, chosenUnits(r, ['BU1', 'BU2']).map((u) => u.code)]), [
+    ['A', ['BU1', 'BU2']], ['B', ['BU1']], ['X', ['BU1']],
+  ]);
 });
 
 test('the Roadmap due-date order places related regulations below', () => {
@@ -77,10 +84,10 @@ test('the Dashboard places related regulations below only in its default order',
 // --- v0.15.0 (v0.14.0 test note 6) ---
 
 test('relatedDepths indents each version under its original, chains deeper', async () => {
-  const { relatedDepths, relatedKey } = await import('./relatedOrder.js');
+  const { relatedDepths } = await import('./relatedOrder.js');
   const placed = placeRelatedBelow([reg('A', '1'), reg('X', '2'), reg('C', '3', ['B']), reg('B', '4', ['A'])]);
   const depth = relatedDepths(placed);
-  assert.deepEqual(placed.map((r) => [r.id, depth.get(relatedKey(r))]), [['A', 0], ['B', 1], ['C', 2], ['X', 0]]);
+  assert.deepEqual(placed.map((r) => [r.id, depth.get(r.id)]), [['A', 0], ['B', 1], ['C', 2], ['X', 0]]);
   const filtered = relatedDepths([reg('X', '1'), reg('B', '2', ['A'])]); // original filtered out
   assert.equal(filtered.get('B'), 0);
 });

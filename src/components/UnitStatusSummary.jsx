@@ -12,11 +12,14 @@
  *
  * v0.14.0 (task 1): with onDocumentRemoved (Admin/SME only), each unit's
  * documents also have Remove (DocumentRemoveControl).
+ *
+ * v0.16.0 (T068): a Generic regulation shows one status, "Generic".
  */
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { downloadRegulationDocument, RegulationApiError } from '../api/regulationsApi';
 import { statusLabel } from '../constants/status';
+import { isGeneric, unitsOf } from '../utils/generic';
 import { formatDateTime, formatTimestamp, personFor, unitDocuments, unitEntry } from '../utils/dashboardTable';
 import ErrorBanner from './ErrorBanner';
 import StatusSwatch from './StatusSwatch';
@@ -27,7 +30,8 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
   const { idToken } = useAuth();
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
-  const units = reg.businessUnitIds || [];
+  const units = unitsOf(reg);
+  const heading = isGeneric(reg) ? 'Status' : 'Status by Business Unit';
   const { isGone: isDocGone, notice: docNotice, markRemoved: markDocRemoved, focusRef: docsHeadingRef } = useRemovedDocuments(onDocumentRemoved);
 
   const download = async (doc) => {
@@ -44,9 +48,8 @@ export default function UnitStatusSummary({ reg, buLabelByCode, people, canEdit,
   };
 
   return (
-    <section aria-label="Status by Business Unit" className="mt-2.5 pt-2 border-t border-border-default dark:border-border-dark">
-      <p ref={docsHeadingRef} tabIndex={-1} className="text-label uppercase text-text-tertiary dark:text-slate-300 focus:outline-none">Status by Business Unit</p>
-      {units.length === 0 && <p className="mt-0.5 text-xs text-text-secondary dark:text-slate-300">No Business Units.</p>}
+    <section aria-label={heading} className="mt-2.5 pt-2 border-t border-border-default dark:border-border-dark">
+      <p ref={docsHeadingRef} tabIndex={-1} className="text-label uppercase text-text-tertiary dark:text-slate-300 focus:outline-none">{heading}</p>
       <ul className="mt-1.5 space-y-2">
         {units.map((bu) => {
           const entry = unitEntry(reg, bu);

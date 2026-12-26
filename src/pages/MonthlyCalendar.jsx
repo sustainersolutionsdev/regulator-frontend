@@ -7,6 +7,7 @@ import ErrorBanner from '../components/ErrorBanner';
 import { useSavedRoadmapView } from '../utils/useSavedRoadmapView';
 import RoadmapViewSwitch from '../components/RoadmapViewSwitch';
 import RegulationEditPanel from '../components/RegulationEditPanel';
+import { unitLabelMap } from '../utils/generic';
 import RegulationDetails from '../components/RegulationDetails';
 import { formatDueDate } from '../utils/roadmapDates';
 import {
@@ -198,7 +199,7 @@ export default function MonthlyCalendar() {
   }, [idToken, reloadKey]);
 
   const buLabelByCode = useMemo(
-    () => Object.fromEntries(businessUnits.map((bu) => [bu.code, bu.label])),
+    () => unitLabelMap(businessUnits),
     [businessUnits]
   );
 

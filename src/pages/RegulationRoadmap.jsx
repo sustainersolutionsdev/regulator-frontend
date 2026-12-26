@@ -23,6 +23,9 @@ import RegulationEditPanel from '../components/RegulationEditPanel';
 import RegulationPopover from '../components/RegulationPopover';
 import AiSummaryButton from '../components/AiSummaryButton';
 import AiSummaryDialog from '../components/AiSummaryDialog';
+import InsightSummaryDialog from '../components/InsightSummaryDialog';
+import { unitLabelMap } from '../utils/generic';
+import { VIEW_SUMMARY_TEXT, roadmapViewFilters } from '../utils/viewSummary';
 import CountryFlag from '../components/CountryFlag';
 import {
   applyFilters,
@@ -88,6 +91,9 @@ import {
  *
  * The monthly calendar (T013, FR-1.3) is a separate screen at
  * /roadmap/calendar, reached through RoadmapViewSwitch.
+ *
+ * v0.16.0 (T086, DL-22): "AI summary of what's in view" beside the filters
+ * covers the regulations in the timeline: the filters and the view window.
  *
  * Filters (T012) use the shared RegulationFilterBar + utils/regulationFilters
  * (reused by the Dashboard, T019) and live in the URL query string.
@@ -232,6 +238,7 @@ export default function RegulationRoadmap() {
   const { open, hoverOpen, hoverLeave, toggleOpen, closePopover } = useHoverPopover();
   const [editing, setEditing] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
+  const [viewSummary, setViewSummary] = useState(null); // v0.16.0 (T086): { count, filters } while open
   // Bumping this re-runs the load effect after an edit or removal.
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -285,7 +292,7 @@ export default function RegulationRoadmap() {
   }, [idToken, reloadKey]);
 
   const buLabelByCode = useMemo(
-    () => Object.fromEntries(businessUnits.map((bu) => [bu.code, bu.label])),
+    () => unitLabelMap(businessUnits),
     [businessUnits]
   );
 
@@ -405,6 +412,16 @@ export default function RegulationRoadmap() {
             filtersActive
               ? `${filtered.length} of ${onRoadmap.length} match · ${visible.length} in ${startYear}–${endYear}`
               : `${visible.length} of ${onRoadmap.length} on Roadmap in ${startYear}–${endYear}`
+          }
+          action={
+            <AiSummaryButton
+              text={VIEW_SUMMARY_TEXT}
+              disabled={visible.length === 0}
+              onClick={() => {
+                closePopover();
+                setViewSummary({ count: visible.length, filters: roadmapViewFilters(filters, startYear, years) });
+              }}
+            />
           }
         />
       )}
@@ -527,6 +544,10 @@ export default function RegulationRoadmap() {
       </section>
 
       {summaryFor && <AiSummaryDialog regulation={summaryFor} onClose={() => setSummaryFor(null)} />}
+
+      {viewSummary && (
+        <InsightSummaryDialog page="Roadmap" {...viewSummary} labelByCode={buLabelByCode} onClose={() => setViewSummary(null)} />
+      )}
 
       {editing && (
         <RegulationEditPanel

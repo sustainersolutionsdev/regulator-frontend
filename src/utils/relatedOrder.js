@@ -10,16 +10,16 @@
  *    their own order among several. Chains stay together (A, then B, then
  *    C). If the earlier one is filtered out or not in the list, the
  *    regulation stays where its date puts it. Other sorts don't call this.
- *  - In the Dashboard's By Business Unit view (rows with rowBu), a row goes
- *    below the earlier regulation's row for the same unit.
+ *  - v0.16.0 (T086, DL-23): the Dashboard has one row per regulation, so there
+ *    is one rule for both screens.
  *  - relatedLine: the small "Related to ..." text.
  */
 
 function keyOf(row, id = row.id) {
-  return row.rowBu ? `${id}:${row.rowBu}` : String(id);
+  return String(id);
 }
 
-/** The key of the row this one goes below, or null. */
+/** The id of the row this one goes below, or null. */
 function anchorKey(row, present) {
   for (const id of row.relatedTo || []) {
     if (id === row.id) continue;
@@ -85,8 +85,7 @@ const MAX_DEPTH = 3;
 /**
  * How far to indent each row placed by placeRelatedBelow: 0 for a row in
  * its own place, 1 for a version directly under its original, 2 under that
- * one, and so on (at most MAX_DEPTH). Keyed like placeRelatedBelow (the id,
- * or id:unit in the By Business Unit view). Use it only in the orders that
+ * one, and so on (at most MAX_DEPTH). Keyed by the regulation's id. Use it only in the orders that
  * place related regulations below (Roadmap by due date, Dashboard default).
  */
 export function relatedDepths(rows) {
@@ -98,11 +97,6 @@ export function relatedDepths(rows) {
     depth.set(keyOf(row), anchor && depth.has(anchor) ? Math.min(depth.get(anchor) + 1, MAX_DEPTH) : 0);
   }
   return depth;
-}
-
-/** The key relatedDepths uses for a row. */
-export function relatedKey(row) {
-  return keyOf(row);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

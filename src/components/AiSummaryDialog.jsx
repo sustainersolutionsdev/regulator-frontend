@@ -29,7 +29,9 @@ import { generatedText, summaryToText } from '../utils/summaryText';
 
 const sectionLabel = 'text-label uppercase text-text-tertiary dark:text-slate-300';
 
-function Contacts({ contacts }) {
+function Contacts({ contacts, note }) {
+  // v0.16.0 (T068): Generic says "everyone in the company" instead of names.
+  if (note) return <p className="text-xs text-text-secondary dark:text-slate-300">Contact: {note}</p>;
   if (!contacts || contacts.length === 0) return null;
   return (
     <p className="text-xs text-text-secondary dark:text-slate-300">
@@ -186,7 +188,7 @@ export default function AiSummaryDialog({ regulation, onClose }) {
                               <span className="text-text-secondary dark:text-slate-300"> &mdash; {u.statusLabel}</span>
                               {u.summary && <>. {u.summary}</>}
                             </p>
-                            <Contacts contacts={u.contacts} />
+                            <Contacts contacts={u.contacts} note={u.contactNote} />
                           </div>
                         </li>
                       ))}

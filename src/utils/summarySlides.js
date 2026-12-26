@@ -58,7 +58,9 @@ function generatedText(iso) {
   return d.toLocaleString('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function contactNames(contacts) {
+/** Names, or "Everyone in the company" for a Generic regulation (v0.16.0, T068). */
+function contactNames({ contacts, contactNote }) {
+  if (contactNote) return contactNote[0].toUpperCase() + contactNote.slice(1);
   return (contacts || []).map((c) => c.name).filter(Boolean).join(', ');
 }
 
@@ -202,7 +204,7 @@ export async function buildRegulationDeck(summary, regulation) {
       { text: u.name, options: { bold: true } },
       statusCell(u.status, u.statusLabel),
       u.summary || '',
-      contactNames(u.contacts),
+      contactNames(u),
     ]);
     const pages = paginate(rows, (r) => 0.6 + Math.max(lines(r[2], 75), lines(r[3], 30)));
     tableSlides(pres, 'Status across Business Units', null, ['Business Unit', 'Status', 'Summary', 'Contacts'], [2.2, 2.0, 5.6, 2.53], pages);
@@ -212,17 +214,20 @@ export async function buildRegulationDeck(summary, regulation) {
   return { pres, fileName: `Regulator-AI-summary-${slug(name)}-${today()}.pptx` };
 }
 
-/** Slides for an Insights summary (T031 dialog). */
-export async function buildInsightDeck(summary, groupLabel, viewLabel) {
-  const label = summary.groupLabel || groupLabel || 'Summary';
+/**
+ * Slides for the summary of what's in view (T031 dialog). v0.16.0 (T086):
+ * page is "Roadmap", "Dashboard" or "Insights"; label says what is covered
+ * ("13 regulations on the Roadmap, 2026–2031, Printers").
+ */
+export async function buildInsightDeck(summary, page, label) {
   const pres = await newDeck(`AI summary: ${label}`);
   const c = summary.counts || {};
   const countLine =
     c.statuses != null
-      ? `${c.statuses} Business Unit status${c.statuses === 1 ? '' : 'es'} across ${c.regulations} regulation${c.regulations === 1 ? '' : 's'}.`
+      ? `${c.statuses} regulation status${c.statuses === 1 ? '' : 'es'} across ${c.regulations} regulation${c.regulations === 1 ? '' : 's'}.`
       : '';
   titleSlide(pres, {
-    kicker: `Regulator · Insights · ${viewLabel || ''}`.replace(/ · $/, ''),
+    kicker: `Regulator · ${page}`,
     title: `AI summary: ${label}`,
     sub: '',
     when: generatedText(summary.generatedAt),
@@ -240,10 +245,10 @@ export async function buildInsightDeck(summary, groupLabel, viewLabel) {
       e.unit,
       statusCell(e.status, e.statusLabel),
       e.text || '',
-      contactNames(e.contacts),
+      contactNames(e),
     ]);
     const pages = paginate(rows, (r) => 0.6 + Math.max(2, lines(r[3], 60), lines(r[4], 24)));
-    tableSlides(pres, 'In detail', viewLabel, ['Regulation', 'Business Unit', 'Status', 'Summary', 'Contacts'], [2.4, 1.6, 1.75, 4.6, 1.98], pages);
+    tableSlides(pres, 'In detail', label, ['Regulation', 'Business Unit', 'Status', 'Summary', 'Contacts'], [2.4, 1.6, 1.75, 4.6, 1.98], pages);
   }
   if (summary.moreCount) {
     const names = [...(summary.moreNames || [])];

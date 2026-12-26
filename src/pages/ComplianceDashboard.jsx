@@ -15,6 +15,7 @@ import StatusSwatch, { StatusLegend } from '../components/StatusSwatch';
 import RegulationPopover from '../components/RegulationPopover';
 import AiSummaryButton from '../components/AiSummaryButton';
 import AiSummaryDialog from '../components/AiSummaryDialog';
+import InsightSummaryDialog from '../components/InsightSummaryDialog';
 import UnitStatusDialog from '../components/UnitStatusDialog';
 import UnitStatusSummary from '../components/UnitStatusSummary';
 import RegulationEditPanel from '../components/RegulationEditPanel';
@@ -31,27 +32,29 @@ import {
   writeFiltersToSearchParams,
 } from '../utils/regulationFilters';
 import {
+  chosenUnits,
   displayName,
   formatTimestamp,
   nextSort,
   peopleById,
+  personFor,
   sortFromSearchParams,
   sortRegulations,
   unitEntry,
-  unitRows,
-  viewFromSearchParams,
+  upgradeDashboardParams,
   visibleDocuments,
   writeSortToSearchParams,
-  writeViewToSearchParams,
   DEFAULT_SORT,
 } from '../utils/dashboardTable';
+import { mayUpdateUnit, unitLabelMap, unitsOf } from '../utils/generic';
+import { VIEW_SUMMARY_TEXT } from '../utils/viewSummary';
 import { buildExportModel, exportFileName } from '../utils/dashboardExport';
 import { buildDashboardExcel } from '../utils/exportExcel';
 import { buildDashboardPdf } from '../utils/exportPdf';
 import { saveBlob } from '../utils/saveBlob';
 import { useHoverPopover } from '../utils/useHoverPopover';
 import { useFitToWindow } from '../utils/useFitToWindow';
-import { regulationsById, relatedDepths, relatedKey, relatedLine } from '../utils/relatedOrder';
+import { regulationsById, relatedDepths, relatedLine } from '../utils/relatedOrder';
 
 /**
  * ComplianceDashboard - Screen 7 (T017 table, T018 status, T019 filters,
@@ -62,16 +65,21 @@ import { regulationsById, relatedDepths, relatedKey, relatedLine } from '../util
  * saved with "Add to Roadmap and Dashboard" = Yes. Viewing is tenant-wide
  * for every role; the backend scopes everything to the caller's tenant.
  *
- * Status is per Business Unit (DL-8, Srinivas Oct 16 2026). Two views,
- * switchable and kept in the URL (?view=bu):
- *   - By regulation: one row per regulation; the Status column shows each
- *     of its units' colours side by side. No combined colour exists.
- *   - By Business Unit: one row per regulation per unit, with that unit's
- *     own status and explanation.
+ * Status is per Business Unit (DL-8, Srinivas Oct 16 2026).
+ * v0.16.0 (T086, DL-23): one view, one row per regulation. The Status column
+ * shows each of its units' colours side by side; no combined colour exists.
+ * With a Business Unit filter, a Unit details column beside the name shows
+ * each chosen unit's status, latest note (the explanation), who changed it
+ * and when, and its documents, one block per unit. Old ?view=bu links and
+ * saved views open here with their filters kept.
+ * v0.16.0 (T068, DL-15 (7)): a regulation with no Business Unit shows as
+ * "Generic", which anyone in the company can update.
+ * v0.16.0 (T086, DL-22): "AI summary of what's in view" beside the filters
+ * covers the rows shown, Status filter included.
  * Status is a colour swatch with a glyph and a screen-reader label, never
  * visible text (FR-2.5, DL-3). It is set by people, never by AI.
  *
- * Filters and sort (T019) share the URL. In By regulation, the Status filter
+ * Filters and sort (T019) share the URL. The Status filter
  * matches a regulation if any of its units (only the filtered units, when a
  * Business Unit filter is set) has that status.
  *
@@ -90,7 +98,7 @@ import { regulationsById, relatedDepths, relatedKey, relatedLine } from '../util
  *    unit's activity history. Other units are shown, not clickable (FR-2.3).
  *
  * Download (T021, FR-2.4): every role can download what is on screen -
- * same view, filters and sort - as a PDF or an Excel file. Built in the
+ * same filters and sort - as a PDF or an Excel file. Built in the
  * browser from the rows already loaded (utils/dashboardExport.js); nothing
  * extra is fetched.
  *
@@ -120,10 +128,8 @@ import { regulationsById, relatedDepths, relatedKey, relatedLine } from '../util
 
 const SORTABLE = {
   name: 'Regulation',
-  unit: 'Business unit',
   due: 'Due date',
   status: 'Status',
-  explanation: 'Explanation',
   domain: 'Domain',
   country: 'Country',
   region: 'Region',
@@ -179,37 +185,6 @@ function SortHeader({ sortKey, sort, onSort, className = '' }) {
         </span>
       </button>
     </th>
-  );
-}
-
-function ViewSwitch({ view, onChange }) {
-  const options = [
-    { value: 'regulation', label: 'By regulation' },
-    { value: 'bu', label: 'By Business Unit' },
-  ];
-  return (
-    <div
-      role="group"
-      aria-label="Dashboard view"
-      className="inline-flex items-center gap-1 p-1 rounded-lg border border-border-default dark:border-border-dark bg-surface-card dark:bg-surface-card-dark"
-    >
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          aria-pressed={view === opt.value}
-          onClick={() => onChange(opt.value)}
-          className={[
-            'px-3 py-1.5 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal',
-            view === opt.value
-              ? 'bg-brand-teal text-white'
-              : 'text-text-secondary dark:text-slate-300 hover:text-brand-teal dark:hover:text-teal-300',
-          ].join(' ')}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -345,13 +320,47 @@ function UnitChip({ reg, bu, buLabelByCode, canEdit, onOpen }) {
   );
 }
 
-/** By regulation: every unit's status side by side. */
+/**
+ * v0.16.0 (T086, brief D2): the units in the Business Unit filter, inside the
+ * row: status (its pop-up opens here too, for people who may update it),
+ * latest note, who changed it and when, and documents.
+ */
+function UnitDetailsCell({ reg, units, buLabelByCode, people, canEdit, onOpenUnit }) {
+  return (
+    <td className={`${CELL} min-w-[18rem] max-w-[26rem]`}>
+      <ul className="space-y-2">
+        {units.map((u) => {
+          const names = u.documents.map((d) => d.fileName).join(', ');
+          return (
+            <li key={u.code} className="space-y-0.5">
+              <UnitChip reg={reg} bu={u.code} buLabelByCode={buLabelByCode} canEdit={canEdit(u.code)} onOpen={() => onOpenUnit(reg.id, u.code)} />
+              <p className="line-clamp-3 break-words" title={u.note || undefined}>
+                {u.note || <span className="text-text-secondary dark:text-slate-300">No note yet.</span>}
+              </p>
+              {u.updatedBy && (
+                <p className="text-xs text-text-secondary dark:text-slate-300">
+                  Changed by {personFor(people, u.updatedBy).name}
+                  {formatTimestamp(u.updatedAt) && <> &middot; {formatTimestamp(u.updatedAt)}</>}
+                </p>
+              )}
+              {names && (
+                <p className="text-xs text-text-secondary dark:text-slate-300 line-clamp-2 break-words" title={names}>
+                  Documents: {names}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </td>
+  );
+}
+
+/** Every unit's status side by side ("Generic" when there is no unit). */
 function UnitStatusList({ reg, buLabelByCode, canEdit, onOpenUnit }) {
-  const units = reg.businessUnitIds || [];
-  if (!units.length) return <Blank />;
   return (
     <ul className="flex flex-wrap gap-1.5">
-      {units.map((bu) => (
+      {unitsOf(reg).map((bu) => (
         <li key={bu}>
           <UnitChip reg={reg} bu={bu} buLabelByCode={buLabelByCode} canEdit={canEdit(bu)} onOpen={() => onOpenUnit(reg.id, bu)} />
         </li>
@@ -363,7 +372,6 @@ function UnitStatusList({ reg, buLabelByCode, canEdit, onOpenUnit }) {
 export default function ComplianceDashboard() {
   const { idToken, claims, user } = useAuth();
   const isAdminOrSme = claims?.role === 'admin' || claims?.role === 'sme';
-  const myUnits = useMemo(() => claims?.businessUnitIds || [], [claims]);
 
   const [regulations, setRegulations] = useState([]);
   const [businessUnits, setBusinessUnits] = useState([]);
@@ -377,16 +385,16 @@ export default function ComplianceDashboard() {
   const [tableBoxRef, tableBoxMaxHeight] = useFitToWindow({ min: 320 }); // v0.14.0 (task 8)
   const [unitDialog, setUnitDialog] = useState(null);
   const [summaryFor, setSummaryFor] = useState(null); // T029: the regulation whose AI summary is open
+  const [viewSummary, setViewSummary] = useState(null); // v0.16.0 (T086): { count, filters } while open
   const [editing, setEditing] = useState(null); // v0.14.0 (task 1): the regulation in the Edit panel
   // T025: the regulation an alert email linked to (?reg=), read once on open.
   const [linkedRegId, setLinkedRegId] = useState(() => new URLSearchParams(window.location.search).get('reg'));
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const view = viewFromSearchParams(searchParams);
   const sort = useMemo(() => sortFromSearchParams(searchParams), [searchParams]);
   const filters = useMemo(() => filtersFromSearchParams(searchParams), [searchParams]);
 
-  // Every writer keeps the others' params, so view, filters and sort coexist.
+  // Every writer keeps the others' params, so filters and sort coexist.
   const setFilters = useCallback(
     (next, { replace = false } = {}) =>
       setSearchParams((prev) => writeFiltersToSearchParams(next, prev), { replace }),
@@ -399,21 +407,16 @@ export default function ComplianceDashboard() {
       }),
     [setSearchParams]
   );
-  const setView = useCallback(
-    (next) =>
-      setSearchParams((prev) => {
-        let params = writeViewToSearchParams(next, prev);
-        // The Business unit sort only exists in the By Business Unit view.
-        if (next !== 'bu' && sortFromSearchParams(params).key === 'unit') params = writeSortToSearchParams({ key: 'due', dir: 'asc' }, params);
-        return params;
-      }),
-    [setSearchParams]
-  );
-
   // T025: take the one-off ?reg= out of the URL as soon as the page opens.
   useEffect(() => {
     if (!searchParams.has('reg')) return;
     setSearchParams((prev) => new URLSearchParams(withoutReg(prev.toString())), { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // v0.16.0 (brief D3): an old link or saved view (?view=bu) becomes the single view.
+  useEffect(() => {
+    if (upgradeDashboardParams(searchParams) === searchParams) return;
+    setSearchParams((prev) => upgradeDashboardParams(prev), { replace: true });
   }, [searchParams, setSearchParams]);
 
   // --- Saved view (DL-8): restore once when opened with no query string. ---
@@ -488,7 +491,7 @@ export default function ComplianceDashboard() {
   }, [idToken, reloadKey]);
 
   const buLabelByCode = useMemo(
-    () => Object.fromEntries(businessUnits.map((bu) => [bu.code, bu.label])),
+    () => unitLabelMap(businessUnits),
     [businessUnits]
   );
 
@@ -496,56 +499,55 @@ export default function ComplianceDashboard() {
     () => regulations.filter((r) => r.addToRoadmapDashboard === true && !r.hidden),
     [regulations]
   );
-  const allRows = useMemo(() => (view === 'bu' ? unitRows(onDashboard) : onDashboard), [view, onDashboard]);
 
   const filterOptions = useMemo(
     () => ({
-      status: statusOptions(allRows),
+      status: statusOptions(onDashboard),
       domain: distinctOptions(onDashboard, 'domain'),
-      bu: businessUnitOptions(allRows, businessUnits),
+      bu: businessUnitOptions(onDashboard, businessUnits),
       // v0.13.0: lists; State has its own filter
       country: distinctOptions(onDashboard, 'countries'),
       region: distinctOptions(onDashboard, 'regions'),
       state: distinctOptions(onDashboard, 'states'),
     }),
-    [allRows, onDashboard, businessUnits]
+    [onDashboard, businessUnits]
   );
 
-  const filtered = useMemo(() => applyFilters(allRows, filters), [allRows, filters]);
+  const filtered = useMemo(() => applyFilters(onDashboard, filters), [onDashboard, filters]);
   const regsById = useMemo(() => regulationsById(regulations), [regulations]);
   const filtersActive = countActiveFilters(filters) > 0;
-  const rows = useMemo(() => sortRegulations(filtered, sort), [filtered, sort]);
+  const rows = useMemo(() => sortRegulations(filtered, sort, filters.bu), [filtered, sort, filters.bu]);
   // v0.15.0: indent only in the default order, where versions sit under their original.
   const depths = useMemo(
     () => (sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir ? relatedDepths(rows) : null),
     [rows, sort]
   );
 
-  const noun = view === 'bu' ? 'Business Unit rows' : 'regulations';
-  const countLabel = filtersActive ? `${filtered.length} of ${allRows.length} ${noun} match` : `${allRows.length} ${noun}`;
+  const showUnitDetails = filters.bu.length > 0; // v0.16.0 (brief D2)
+  const countLabel = filtersActive ? `${filtered.length} of ${onDashboard.length} regulations match` : `${onDashboard.length} regulations`;
   const sortDescription = `${SORTABLE[sort.key]}, ${sort.dir === 'asc' ? 'ascending' : 'descending'}`;
 
   const onDownload = useCallback(
     async (format) => {
       const model = buildExportModel({
         rows,
-        view,
+        people,
         businessUnits,
         filters,
         filterOptions,
         sortLabel: sortDescription,
         generatedBy: user?.email || '',
-        totalCount: allRows.length,
+        totalCount: onDashboard.length,
       });
       const blob = format === 'pdf' ? await buildDashboardPdf(model) : await buildDashboardExcel(model);
       saveBlob(blob, exportFileName(format, model.generatedAt));
     },
-    [rows, view, businessUnits, filters, filterOptions, sortDescription, user, allRows.length]
+    [rows, people, businessUnits, filters, filterOptions, sortDescription, user, onDashboard.length]
   );
 
   // v0.15.0 (T085): a User with "All Business Units" may update every unit.
-  const allMyUnits = isAdminOrSme || claims?.allBusinessUnits === true;
-  const canEditUnit = useCallback((bu) => allMyUnits || myUnits.includes(bu), [allMyUnits, myUnits]);
+  // v0.16.0 (T068): Generic is everyone's.
+  const canEditUnit = useCallback((bu) => mayUpdateUnit(claims, bu), [claims]);
 
   // --- T064: regulation pop-up (same behaviour as the Roadmap) --------------
   const openUnit = (id, bu) => {
@@ -614,15 +616,10 @@ export default function ComplianceDashboard() {
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ViewSwitch view={view} onChange={setView} />
-          {/* Oct 26 feedback, item 7: what the two views are for. */}
-          <p className="text-xs text-text-secondary dark:text-slate-300 max-w-xl">
-            {view === 'bu'
-              ? 'By Business Unit: one row per regulation for each unit, with that unit’s status, explanation and documents. Filter by Business Unit to see everything one unit has to do.'
-              : 'By regulation: one row per regulation, with every Business Unit’s status side by side.'}
-          </p>
-        </div>
+        <p className="text-xs text-text-secondary dark:text-slate-300 max-w-xl">
+          One row per regulation, with every Business Unit&rsquo;s status side by side. Filter by Business Unit to also
+          see that unit&rsquo;s latest note, who changed it and its documents.
+        </p>
         <p className="text-xs text-text-secondary dark:text-slate-400">
           Status is set for each Business Unit by its own people.
         </p>
@@ -652,13 +649,24 @@ export default function ComplianceDashboard() {
           onChange={setFilters}
           options={filterOptions}
           resultLabel={countLabel}
+          action={
+            <AiSummaryButton
+              text={VIEW_SUMMARY_TEXT}
+              disabled={rows.length === 0}
+              onClick={() => {
+                cancelTimers();
+                setOpen(null);
+                setViewSummary({ count: rows.length, filters });
+              }}
+            />
+          }
         />
       )}
 
       <section className="bg-surface-card dark:bg-surface-card-dark border border-border-default dark:border-border-dark rounded-lg">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3 border-b border-border-default dark:border-border-dark">
           <h2 id="dashboard-table-heading" className="text-body font-semibold text-text-primary dark:text-white">
-            {view === 'bu' ? 'Regulations by Business Unit' : 'Regulations'}
+            Regulations
           </h2>
           {!loading && !loadError && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -674,7 +682,8 @@ export default function ComplianceDashboard() {
         {!loading && !loadError && filtered.length > 0 && (
           <p className="px-5 py-2 text-xs text-text-secondary dark:text-slate-300 border-b border-border-default dark:border-border-dark">
             Hover over or click a regulation&rsquo;s name for its details and every Business Unit&rsquo;s status, or select AI beside it for an AI summary{isAdminOrSme ? <>, or Edit to change or remove it</> : null}. To
-            update a unit, click it in the Status column: your units are underlined and marked with a pencil. Hover
+            update a unit, click it in the Status column: your units are underlined and marked with a pencil, and
+            anyone can update Generic. Hover
             over shortened text to read all of it. The table scrolls sideways for more columns.
           </p>
         )}
@@ -715,35 +724,24 @@ export default function ComplianceDashboard() {
             // v0.14.0 (task 8): sized to end at the bottom of the window.
             ref={tableBoxRef}
             style={tableBoxMaxHeight ? { maxHeight: tableBoxMaxHeight } : undefined}
-            className="relative overflow-auto max-h-[70vh] rounded-b-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-teal"
+            className="relative overflow-auto rounded-b-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-teal"
             role="region"
             aria-labelledby="dashboard-table-heading"
             tabIndex={0}
           >
-            <table className="w-full min-w-[1200px] border-collapse">
+            <table className={`w-full ${showUnitDetails ? 'min-w-[1560px]' : 'min-w-[1200px]'} border-collapse`}>
               <caption className="sr-only">
-                Compliance Dashboard, {view === 'bu' ? 'one row per Business Unit of each regulation' : 'one row per regulation'}:{' '}
+                Compliance Dashboard, one row per regulation:{' '}
                 {countLabel}, sorted by {sortDescription}. Column headers with buttons change the sort.
               </caption>
               <thead className="sticky top-0 z-30 bg-surface-muted dark:bg-surface-muted-dark shadow-[0_1px_0_0_var(--color-border-default)]">
-                {view === 'bu' ? (
                   <tr>
                     <SortHeader sortKey="name" sort={sort} onSort={onSort} className={`sticky left-0 z-20 bg-surface-muted dark:bg-surface-muted-dark border-r border-border-default dark:border-border-dark`} />
-                    <SortHeader sortKey="unit" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="status" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="explanation" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="due" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="domain" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="country" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="region" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="state" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="notes" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="docs" sort={sort} onSort={onSort} />
-                    <SortHeader sortKey="updated" sort={sort} onSort={onSort} />
-                  </tr>
-                ) : (
-                  <tr>
-                    <SortHeader sortKey="name" sort={sort} onSort={onSort} className={`sticky left-0 z-20 bg-surface-muted dark:bg-surface-muted-dark border-r border-border-default dark:border-border-dark`} />
+                    {showUnitDetails && (
+                      <th scope="col" className="px-3 py-2.5 text-left whitespace-nowrap text-label uppercase text-text-secondary dark:text-slate-300">
+                        Unit details
+                      </th>
+                    )}
                     <SortHeader sortKey="due" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="domain" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="country" sort={sort} onSort={onSort} />
@@ -755,7 +753,6 @@ export default function ComplianceDashboard() {
                     <SortHeader sortKey="added" sort={sort} onSort={onSort} />
                     <SortHeader sortKey="updated" sort={sort} onSort={onSort} />
                   </tr>
-                )}
               </thead>
               <tbody>
                 {rows.map((reg) => {
@@ -766,44 +763,19 @@ export default function ComplianceDashboard() {
                     </td>
                   );
 
-                  if (view === 'bu') {
-                    const entry = unitEntry(reg, reg.rowBu);
-                    const unitName = buLabelByCode[reg.rowBu] || reg.rowBu;
-                    const updated = formatTimestamp(entry.updatedAt) || formatTimestamp(reg.lastUpdated);
-                    return (
-                      <tr key={reg.rowKey} className="border-t border-border-default dark:border-border-dark">
-                        <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} depth={depths?.get(relatedKey(reg)) || 0} />
-                        <td className={`${CELL} whitespace-nowrap`}>
-                          {unitName}
-                          {buLabelByCode[reg.rowBu] && (
-                            <span className="text-xs text-text-tertiary dark:text-slate-400"> ({reg.rowBu})</span>
-                          )}
-                        </td>
-                        <td className={CELL}>
-                          <UnitChip
-                            reg={reg}
-                            bu={reg.rowBu}
-                            buLabelByCode={buLabelByCode}
-                            canEdit={canEditUnit(reg.rowBu)}
-                            onOpen={() => openUnit(reg.id, reg.rowBu)}
-                          />
-                        </td>
-                        <TextCell value={entry.note} label="No explanation" wide />
-                        {dueCell}
-                        <TextCell value={reg.domain} />
-                        <CountryCell countries={countriesOf(reg)} />
-                        <TextCell value={regionsOf(reg).join(', ')} />
-                        <TextCell value={statesOf(reg).join(', ')} />
-                        <TextCell value={reg.notes} label="No notes" wide />
-                        <DocsCell docs={visibleDocuments(reg, reg.rowBu)} />
-                        <td className={`${CELL} whitespace-nowrap`}>{updated || <Blank label="Unknown" />}</td>
-                      </tr>
-                    );
-                  }
-
                   return (
                     <tr key={reg.id} className="border-t border-border-default dark:border-border-dark">
-                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} depth={depths?.get(relatedKey(reg)) || 0} />
+                      <RegulationCell reg={reg} isOpen={open?.id === reg.id} onHover={hoverOpen} onLeave={hoverLeave} onToggle={toggleOpen} onClose={closePopover} onSummary={openSummary} onEdit={isAdminOrSme ? openEdit : undefined} relatedText={relatedLine(reg, regsById)} depth={depths?.get(reg.id) || 0} />
+                      {showUnitDetails && (
+                        <UnitDetailsCell
+                          reg={reg}
+                          units={chosenUnits(reg, filters.bu)}
+                          buLabelByCode={buLabelByCode}
+                          people={people}
+                          canEdit={canEditUnit}
+                          onOpenUnit={openUnit}
+                        />
+                      )}
                       {dueCell}
                       <TextCell value={reg.domain} />
                       <CountryCell countries={countriesOf(reg)} />
@@ -833,8 +805,10 @@ export default function ComplianceDashboard() {
             <dl className="basis-full grid gap-x-2 gap-y-1 sm:grid-cols-[auto_1fr] pt-2 mt-1 border-t border-border-default dark:border-border-dark">
               <dt className="font-semibold text-text-primary dark:text-slate-200">Notes</dt>
               <dd>The SME&rsquo;s notes about the regulation, entered on Add Regulation. Only Admin or SME can change them.</dd>
-              <dt className="font-semibold text-text-primary dark:text-slate-200">Explanation</dt>
-              <dd>Why a Business Unit has its status, written by that unit&rsquo;s users or Admin/SME. Each unit has its own.</dd>
+              <dt className="font-semibold text-text-primary dark:text-slate-200">Unit details</dt>
+              <dd>Shown when you filter by Business Unit: the unit&rsquo;s status, its latest note (why it has that status), who changed it and when, and its documents.</dd>
+              <dt className="font-semibold text-text-primary dark:text-slate-200">Generic</dt>
+              <dd>A regulation with no Business Unit. It concerns the whole company, so anyone can update its status.</dd>
               <dt className="font-semibold text-text-primary dark:text-slate-200">Docs</dt>
               <dd>Supporting files for the regulation, stored privately for your company. Download them from the regulation&rsquo;s pop-up; add one from your unit&rsquo;s pop-up in the Status column.</dd>
             </dl>
@@ -873,6 +847,10 @@ export default function ComplianceDashboard() {
 
       {summaryFor && <AiSummaryDialog regulation={summaryFor} onClose={() => setSummaryFor(null)} />}
 
+      {viewSummary && (
+        <InsightSummaryDialog page="Dashboard" {...viewSummary} labelByCode={buLabelByCode} onClose={() => setViewSummary(null)} />
+      )}
+
       {editing && (
         <RegulationEditPanel
           regulation={editing}
@@ -892,6 +870,7 @@ export default function ComplianceDashboard() {
           regulation={dialogReg}
           bu={unitDialog.bu}
           label={buLabelByCode[unitDialog.bu] || unitDialog.bu}
+          buLabelByCode={buLabelByCode}
           people={people}
           onClose={() => setUnitDialog(null)}
           onChanged={reload}
