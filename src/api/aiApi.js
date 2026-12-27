@@ -21,18 +21,18 @@ export function fetchAiStatus(idToken) {
 }
 
 /**
- * fetchInsightSummary - T031. The AI summary of one Compliance Overview row
- * on Insights (group: "compliant" | "pending" | "action_needed" | "not_set",
- * or "all" for the whole view, FR-4.6), for the page's filters. The server
- * applies the filters itself. Same timing as above: the first open can take
- * up to ~30 s; the same view reopens at once until something in it changes.
+ * fetchViewSummary - T031; v0.16.0 (T086, DL-22). The AI summary of the
+ * regulations in view on the Roadmap, the Dashboard or Insights, for that
+ * page's filters (utils/viewSummary.js). The server applies the filters
+ * itself. Same timing as above: the first open can take up to ~30 s; the same
+ * view reopens at once until something in it changes.
  */
-export function fetchInsightSummary(idToken, group, filters) {
-  const { q, domain, bu, country, region, state = [], dueFrom, dueTo, docs } = filters;
+export function fetchViewSummary(idToken, filters) {
+  const { q, status = [], domain, bu, country, region, state = [], dueFrom, dueTo, docs } = filters;
   return apiRequest('/insights/summary', {
     method: 'POST',
     idToken,
-    body: { group, filters: { q, domain, bu, country, region, state, dueFrom, dueTo, docs } },
+    body: { group: 'all', filters: { q, status, domain, bu, country, region, state, dueFrom, dueTo, docs } },
   });
 }
 

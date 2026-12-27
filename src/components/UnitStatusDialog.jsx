@@ -16,6 +16,11 @@
  *    complete; notes removed before v0.14.0 stay hidden). Status changes and
  *    documents stay on record.
  *
+ * v0.16.0 (T068): Generic (a regulation with no Business Unit) uses the same
+ * pop-up, for anyone in the company. When a regulation changed between Generic
+ * and units, the activity also shows the earlier statuses, each with the name
+ * it had (brief G4).
+ *
  * The server enforces every rule again; refusals show in the ErrorBanner.
  *
  * v0.13.0 (task 9; November feedback 11b, 11c): after a successful save the
@@ -35,6 +40,7 @@ import {
 } from '../api/regulationsApi';
 import { STATUS_META, STATUS_VALUES, statusLabel } from '../constants/status';
 import { formatDateTime, formatTimestamp, initialsOf, personFor, unitEntry, visibleDocuments } from '../utils/dashboardTable';
+import { GENERIC } from '../utils/generic';
 import ErrorBanner from './ErrorBanner';
 import StatusSwatch from './StatusSwatch';
 
@@ -57,6 +63,13 @@ function sizeText(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+// v0.16.0 (T068, brief G4): the entry that closed a status when the
+// regulation changed between Generic and Business Units.
+const SWITCH_TEXT = {
+  generic_to_units: 'Business Units were added, so the Generic status no longer applies.',
+  units_to_generic: 'The Business Units were removed, so this status no longer applies.',
+};
+
 function StatusChange({ entry }) {
   if (!entry.statusChanged && !(entry.legacy && entry.status)) return null;
   return (
@@ -76,7 +89,7 @@ function StatusChange({ entry }) {
   );
 }
 
-export default function UnitStatusDialog({ regulation, bu, label, people, onClose, onChanged, onSaved }) {
+export default function UnitStatusDialog({ regulation, bu, label, buLabelByCode = {}, people, onClose, onChanged, onSaved }) {
   const { idToken, claims } = useAuth();
   const isAdminOrSme = claims?.role === 'admin' || claims?.role === 'sme';
   const dialogRef = useRef(null);
@@ -230,8 +243,14 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
               {regulation.title}
             </p>
             <h2 id={titleId} className="text-h3 text-brand-navy dark:text-white">
-              {label} <span className="text-xs font-normal text-text-secondary dark:text-slate-300">({bu})</span>
+              {label}
+              {bu !== GENERIC && <span className="text-xs font-normal text-text-secondary dark:text-slate-300"> ({bu})</span>}
             </h2>
+            {bu === GENERIC && (
+              <p className="text-xs text-text-secondary dark:text-slate-300">
+                For the whole company: anyone in the company can update this status.
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -350,7 +369,7 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                       <span className="flex-1 min-w-0">
                         <span className="block text-xs font-semibold truncate" title={doc.fileName}>{doc.fileName}</span>
                         <span className="block text-[11px] text-text-secondary dark:text-slate-300">
-                          {doc.buCode ? '' : 'For the whole regulation · '}
+                          {!doc.buCode ? 'For the whole regulation · ' : doc.buCode !== bu ? `From ${buLabelByCode[doc.buCode] || doc.buCode} · ` : ''}
                           added by {personFor(people, doc.uploadedBy).name} · {formatTimestamp(doc.uploadedAt) || 'date unknown'}
                         </span>
                       </span>
@@ -410,6 +429,7 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                         <p className="text-xs text-text-secondary dark:text-slate-300">
                           <span className="font-semibold text-text-primary dark:text-white">{who.name}</span>
                           {entry.at && <> · {formatDateTime(entry.at)}</>}
+                          {entry.earlier && <> · earlier, for {buLabelByCode[entry.buCode] || entry.buCode}</>}
                           {who.email && (
                             <>
                               {' · '}
@@ -424,6 +444,9 @@ export default function UnitStatusDialog({ regulation, bu, label, people, onClos
                           )}
                         </p>
                         <StatusChange entry={entry} />
+                        {SWITCH_TEXT[entry.event] && (
+                          <p className="text-xs italic text-text-secondary dark:text-slate-300">{SWITCH_TEXT[entry.event]}</p>
+                        )}
                         {entry.note && (
                           <p className="text-body text-text-primary dark:text-slate-200 whitespace-pre-line break-words">{entry.note}</p>
                         )}

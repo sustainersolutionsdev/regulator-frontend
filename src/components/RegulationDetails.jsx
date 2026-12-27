@@ -22,7 +22,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { downloadRegulationDocument, RegulationApiError } from '../api/regulationsApi';
-import { formatTimestamp, visibleDocuments } from '../utils/dashboardTable';
+import { formatTimestamp, isWholeRegulationDocument, visibleDocuments } from '../utils/dashboardTable';
+import { GENERIC, unitWithCode, unitsOf } from '../utils/generic';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
 import CountryFlag from './CountryFlag';
 import { countriesOf, includesUSA, joinList, regionsOf, statesOf } from '../utils/locations';
@@ -46,14 +47,12 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
 
   const abbreviation = (reg.abbreviatedTitle || '').trim();
   const due = reg.due || parseDueDate(reg.dueDate);
-  const buLabels = (reg.businessUnitIds || []).map((code) => {
-    const label = buLabelByCode[code];
-    return label ? `${label} (${code})` : code;
-  });
+  // v0.16.0 (T068): "Generic" when the regulation has no Business Unit.
+  const buLabels = unitsOf(reg).map((code) => (code === GENERIC ? 'Generic (no Business Unit)' : unitWithCode(code, buLabelByCode)));
   // T064: on the Dashboard each unit's documents are listed under its status,
   // so this list keeps only the documents for the whole regulation.
   const { isGone: isDocGone, notice: docNotice, markRemoved: markDocRemoved, focusRef: docsHeadingRef } = useRemovedDocuments(onDocumentRemoved);
-  const docs = visibleDocuments(reg).filter((d) => (showDashboardLink || !d.buCode) && !isDocGone(d));
+  const docs = visibleDocuments(reg).filter((d) => (showDashboardLink || isWholeRegulationDocument(reg, d)) && !isDocGone(d));
 
   const download = async (doc) => {
     if (busyKey) return; // aria-disabled, not disabled: focus must stay on the button
@@ -97,7 +96,7 @@ export default function RegulationDetails({ reg, buLabelByCode, headingId, showD
         </Field>
         {(states.length > 0 || includesUSA(countries)) && <Field label="State">{joinList(states)}</Field>}
         <Field label="Region">{joinList(regionsOf(reg))}</Field>
-        <Field label="Business Units">{buLabels.join(', ') || 'None'}</Field>
+        <Field label="Business Units">{buLabels.join(', ')}</Field>
         <Field label="Added">{formatTimestamp(reg.createdAt) || 'Unknown'}</Field>
         <Field label="Last updated">{formatTimestamp(reg.lastUpdated) || 'Unknown'}</Field>
       </dl>

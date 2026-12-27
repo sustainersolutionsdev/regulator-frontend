@@ -13,10 +13,11 @@
  *    statuses by status (each regulation once per unit, decision 3A), and
  *    how many domains, Business Units and countries are in view.
  *  - Charts: pies for domain and region; bars for country and Business Unit.
- *  - Compliance Overview: one row per status with its count, a link to the
- *    same units on the Dashboard, and (T031) the AI button (v0.14.0, task 7;
- *    "View summary" before): the AI summary
- *    of that row, or of the whole view on the "All" row (FR-4.5, FR-4.6).
+ *  - v0.16.0 (T086, DL-22): "AI summary of what's in view" above the charts
+ *    (T031; FR-4.5, FR-4.6). Order from the top: the Daily regulatory report
+ *    (from v0.17.0), this summary, then the charts.
+ *  - Compliance Overview: one row per status with its count and a link to the
+ *    same regulations on the Dashboard. The per-status AI column is gone.
  *  - T077: two more charts - due dates by quarter by status, and a Business
  *    Unit x status grid (Mahesh's call, Nov 10).
  *  - T076: "Add AI notes to the charts" - a 2-line AI note under each chart,
@@ -44,6 +45,8 @@ import InsightSummaryDialog from '../components/InsightSummaryDialog';
 import AiSummaryButton, { AiIcon } from '../components/AiSummaryButton';
 import { BarChart, PieChart, QuarterStatusChart, UnitStatusGrid } from '../components/InsightsCharts';
 import { statusLabel } from '../constants/status';
+import { unitLabelMap } from '../utils/generic';
+import { VIEW_SUMMARY_TEXT } from '../utils/viewSummary';
 import {
   businessUnitOptions,
   countActiveFilters,
@@ -118,7 +121,7 @@ export default function InsightsPage() {
   const [businessUnits, setBusinessUnits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [summaryGroup, setSummaryGroup] = useState(null); // T031: the row whose AI summary is open
+  const [viewSummary, setViewSummary] = useState(null); // T031, T086: { count, filters } while open
   const [notesOn, setNotesOn] = useState(readNotesPref); // T076
   const [chartsOn, setChartsOn] = useState(readChartsPref); // v0.14.0 (task 9d)
   const [notesResult, setNotesResult] = useState(null); // { key, notes, error } for one view
@@ -180,7 +183,7 @@ export default function InsightsPage() {
   const range = rangeLabel(filters);
   const filtered = countActiveFilters(filters) > 0;
 
-  const groupOf = (key) => (key === NOT_SET ? 'not_set' : key);
+  const buLabelByCode = useMemo(() => unitLabelMap(businessUnits), [businessUnits]);
 
   // T076: AI notes for the charts in this view. Fetched shortly after the
   // filters settle; state is only set inside the callbacks.
@@ -234,7 +237,6 @@ export default function InsightsPage() {
 
   const dashboardLink = (statusKey) => {
     const params = writeFiltersToSearchParams({ ...filters, status: [statusKey] }, new URLSearchParams());
-    params.set('view', 'bu');
     return `/dashboard?${params.toString()}`;
   };
 
@@ -285,6 +287,17 @@ export default function InsightsPage() {
             <p className="basis-full text-xs text-text-secondary dark:text-slate-400">
               Regulations are counted once. Statuses are counted once per Business Unit, because one regulation can have a
               different status in each unit ({model.unitStatuses} regulation {model.unitStatuses === 1 ? 'status' : 'statuses'} in view).
+            </p>
+          </section>
+
+          {/* v0.16.0 (T086, brief V3): the view summary sits above the charts. */}
+          <section
+            aria-label="AI summary"
+            className="bg-surface-card dark:bg-surface-card-dark border border-border-default dark:border-border-dark rounded-lg px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2"
+          >
+            <AiSummaryButton text={VIEW_SUMMARY_TEXT} disabled={model.total === 0} onClick={() => setViewSummary({ count: model.total, filters })} />
+            <p className="text-xs text-text-secondary dark:text-slate-300">
+              A short AI summary of the {model.total} {model.total === 1 ? 'regulation' : 'regulations'} in view. It follows the filters above.
             </p>
           </section>
 
@@ -346,7 +359,6 @@ export default function InsightsPage() {
                 <tr>
                   <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">Status</th>
                   <th scope="col" className="px-5 py-2 text-right text-label uppercase text-text-secondary dark:text-slate-300">Regulation statuses</th>
-                  <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">AI summary</th>
                   <th scope="col" className="px-5 py-2 text-left text-label uppercase text-text-secondary dark:text-slate-300">
                     <span className="sr-only">Open on the Dashboard</span>
                   </th>
@@ -365,16 +377,6 @@ export default function InsightsPage() {
                       {model.statusCounts[key]}
                     </td>
                     <td className="px-5 py-2.5">
-                      {model.statusCounts[key] > 0 ? (
-                        <AiSummaryButton
-                          label={`AI summary: ${statusName(key)}`}
-                          onClick={() => setSummaryGroup(groupOf(key))}
-                        />
-                      ) : (
-                        <span className="text-xs text-text-tertiary dark:text-slate-400">&mdash;</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-2.5">
                       {model.statusCounts[key] > 0 && (
                         <Link
                           to={dashboardLink(key)}
@@ -389,11 +391,6 @@ export default function InsightsPage() {
                 <tr className="border-t-2 border-border-strong dark:border-border-dark">
                   <th scope="row" className="px-5 py-2.5 text-left text-body font-semibold text-text-primary dark:text-white">All</th>
                   <td className="px-5 py-2.5 text-right text-body font-semibold tabular-nums text-text-primary dark:text-white">{model.unitStatuses}</td>
-                  <td className="px-5 py-2.5">
-                    {model.total > 0 && (
-                      <AiSummaryButton label="AI summary: everything in view" onClick={() => setSummaryGroup('all')} />
-                    )}
-                  </td>
                   <td />
                 </tr>
               </tbody>
@@ -410,14 +407,8 @@ export default function InsightsPage() {
         </>
       )}
 
-      {summaryGroup && (
-        <InsightSummaryDialog
-          group={summaryGroup}
-          groupLabel={summaryGroup === 'all' ? 'Everything in view' : statusName(summaryGroup === 'not_set' ? NOT_SET : summaryGroup)}
-          filters={filters}
-          viewLabel={`due dates ${range}${filtered ? ', with filters' : ''}`}
-          onClose={() => setSummaryGroup(null)}
-        />
+      {viewSummary && (
+        <InsightSummaryDialog page="Insights" {...viewSummary} labelByCode={buLabelByCode} onClose={() => setViewSummary(null)} />
       )}
     </div>
   );

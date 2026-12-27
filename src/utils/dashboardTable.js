@@ -4,12 +4,14 @@
  *
  * Kept out of the page so the sorting rules can be checked on their own.
  * T018 added the Status sort (urgency order; "Not set" always last).
- * T020 (DL-8): status is per Business Unit, and the Dashboard has two views,
- *   - "regulation": one row per regulation;
- *   - "bu": one row per regulation per Business Unit (unitRows), each row
- *     carrying `rowBu`.
- * Status sort: a unit row sorts on its own status; a regulation row on its
- * most urgent unit (never shown as a colour - only used for ordering).
+ * T020 (DL-8): status is per Business Unit.
+ * v0.16.0 (T086, DL-23): one view, one row per regulation. With a Business
+ * Unit filter, each row also shows the chosen units' details (chosenUnits).
+ * The By Business Unit view and its sorts are gone; upgradeDashboardParams
+ * opens its old links and saved views in the single view.
+ * Status sort: a regulation sorts on its most urgent unit (never shown as a
+ * colour - only used for ordering); with a Business Unit filter, on its most
+ * urgent chosen unit.
  * Sort lives in the URL (?sort=due&dir=asc), next to the filter params the
  * Dashboard filters (T019) will add through utils/regulationFilters, which
  * leaves non-filter params such as these untouched.
@@ -18,32 +20,48 @@ import { countriesOf, regionsOf, statesOf } from './locations';
 import { parseDueDate } from './roadmapDates';
 import { placeRelatedBelow } from './relatedOrder';
 import { STATUS_SEVERITY, isKnownStatus } from '../constants/status';
+import { unitsInScope } from './regulationFilters';
+import { unitsOf } from './generic';
 
-export const VIEWS = ['regulation', 'bu'];
-export const DEFAULT_VIEW = 'regulation';
+// The sorts that existed only in the By Business Unit view.
+const OLD_SORTS = ['unit', 'explanation'];
 
-export function viewFromSearchParams(params) {
-  const v = params.get('view');
-  return VIEWS.includes(v) ? v : DEFAULT_VIEW;
-}
-
-/** Writes the view into a copy of `params`; the default view leaves the URL clean. */
-export function writeViewToSearchParams(view, params) {
+/**
+ * v0.16.0 (brief D3): a link or saved view from before the single view
+ * (?view=bu, sorted by Business unit or Explanation) opens the single view
+ * with its filters kept. Returns the same `params` when there is nothing to
+ * change, else a cleaned copy.
+ */
+export function upgradeDashboardParams(params) {
+  const oldSort = OLD_SORTS.includes(params.get('sort'));
+  if (!params.has('view') && !oldSort) return params;
   const next = new URLSearchParams(params);
-  if (view === DEFAULT_VIEW) next.delete('view');
-  else next.set('view', view);
+  next.delete('view');
+  if (oldSort) {
+    next.delete('sort');
+    next.delete('dir');
+  }
   return next;
 }
 
-/** One row per regulation per Business Unit, for the By Business Unit view. */
-export function unitRows(regulations) {
-  const rows = [];
-  for (const reg of regulations) {
-    for (const bu of reg.businessUnitIds || []) {
-      rows.push({ ...reg, rowBu: bu, rowKey: `${reg.id}:${bu}` });
-    }
-  }
-  return rows;
+/**
+ * v0.16.0 (brief D2): the chosen units' details shown inside a row, in the
+ * regulation's unit order: [{ code, status, note, updatedBy, updatedAt,
+ * documents }]. [] when no Business Unit filter is set.
+ */
+export function chosenUnits(reg, buFilter) {
+  if (!buFilter?.length) return [];
+  return unitsInScope(reg, buFilter).map((code) => {
+    const entry = unitEntry(reg, code);
+    return {
+      code,
+      status: isKnownStatus(entry.status) ? entry.status : null,
+      note: text(entry.note),
+      updatedBy: entry.updatedBy || null,
+      updatedAt: entry.updatedAt || null,
+      documents: unitDocuments(reg, code),
+    };
+  });
 }
 
 /** The status entry for one unit ({} when none has been set). */
@@ -51,13 +69,22 @@ export function unitEntry(reg, bu) {
   return ((reg.buStatuses || {})[bu]) || {};
 }
 
-/** Supporting documents that apply to one unit: its own, plus regulation-wide ones (no buCode). */
+/**
+ * v0.16.0 (T068): a document for the whole regulation: one with no unit, or
+ * one whose unit is no longer on the regulation (for example after it became
+ * Generic), so it never disappears from the pop-ups.
+ */
+export function isWholeRegulationDocument(reg, doc) {
+  return !doc.buCode || !unitsOf(reg).includes(doc.buCode);
+}
+
+/** Supporting documents that apply to one unit: its own, plus regulation-wide ones. */
 export function visibleDocuments(reg, bu = null) {
-  return (reg.documents || []).filter((d) => !d.hidden && (!bu || !d.buCode || d.buCode === bu));
+  return (reg.documents || []).filter((d) => !d.hidden && (!bu || d.buCode === bu || isWholeRegulationDocument(reg, d)));
 }
 
 // Oct 26 feedback (T062): every column sorts.
-export const SORT_KEYS = ['name', 'unit', 'due', 'status', 'explanation', 'domain', 'country', 'region', 'state', 'notes', 'docs', 'added', 'updated'];
+export const SORT_KEYS = ['name', 'due', 'status', 'domain', 'country', 'region', 'state', 'notes', 'docs', 'added', 'updated'];
 export const DEFAULT_SORT = Object.freeze({ key: 'due', dir: 'asc' });
 
 export function displayName(reg) {
@@ -157,14 +184,13 @@ function compareText(a, b) {
   return a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 }
 
-// Each returns a comparable value, or '' when the record has none.
+// Each returns a comparable value, or '' when the record has none. The second
+// argument is the Business Unit filter.
 const SORT_VALUE = {
   name: (reg) => displayName(reg),
-  unit: (reg) => text(reg.rowBu),
   // Ascending = most urgent first (Action needed, Pending, Compliant).
-  status: (reg) => {
-    const units = reg.rowBu ? [reg.rowBu] : reg.businessUnitIds || [];
-    const ranks = units
+  status: (reg, buFilter) => {
+    const ranks = unitsInScope(reg, buFilter)
       .map((bu) => unitEntry(reg, bu).status)
       .filter(isKnownStatus)
       .map((st) => STATUS_SEVERITY[st]);
@@ -176,9 +202,8 @@ const SORT_VALUE = {
   region: (reg) => text(regionsOf(reg).join(', ')),
   state: (reg) => text(statesOf(reg).join(', ')),
   notes: (reg) => text(reg.notes),
-  explanation: (reg) => text(reg.rowBu ? unitEntry(reg, reg.rowBu).note : ''),
   // Count of visible documents, zero-padded so text order is number order (0 docs is a value, not blank).
-  docs: (reg) => String(visibleDocuments(reg, reg.rowBu || null).length).padStart(5, '0'),
+  docs: (reg) => String(visibleDocuments(reg).length).padStart(5, '0'),
   added: (reg) => {
     const date = parseTimestamp(reg.createdAt);
     return date ? date.toISOString() : '';
@@ -186,8 +211,7 @@ const SORT_VALUE = {
   // Valid "YYYY-MM-DD" strings sort correctly as plain strings.
   due: (reg) => (parseDueDate(reg.dueDate) ? text(reg.dueDate) : ''),
   updated: (reg) => {
-    const stamp = reg.rowBu ? unitEntry(reg, reg.rowBu).updatedAt : null;
-    const date = parseTimestamp(stamp || reg.lastUpdated || reg.createdAt);
+    const date = parseTimestamp(reg.lastUpdated || reg.createdAt);
     return date ? date.toISOString() : '';
   },
 };
@@ -195,24 +219,25 @@ const SORT_VALUE = {
 /**
  * Returns a sorted copy. Records with no value for the sort column always go
  * last, whichever direction is chosen; ties fall back to name, then id, so the
- * order is stable between reloads.
+ * order is stable between reloads. buFilter: the Business Unit filter, for
+ * the Status sort.
  */
-export function sortRegulations(regulations, sort) {
-  const sorted = sortPlain(regulations, sort);
+export function sortRegulations(regulations, sort, buFilter = []) {
+  const sorted = sortPlain(regulations, sort, buFilter);
   // v0.14.0 (task 4b): in the default order (due date, earliest first) a new
   // version sits directly below the earlier one. Other sorts are unchanged.
   const isDefault = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir;
   return isDefault ? placeRelatedBelow(sorted) : sorted;
 }
 
-function sortPlain(regulations, sort) {
+function sortPlain(regulations, sort, buFilter) {
   const valueOf = SORT_VALUE[sort.key] || SORT_VALUE[DEFAULT_SORT.key];
   const sign = sort.dir === 'desc' ? -1 : 1;
-  const textual = ['name', 'domain', 'unit', 'country', 'region', 'notes', 'explanation'].includes(sort.key);
+  const textual = ['name', 'domain', 'country', 'region', 'notes'].includes(sort.key);
 
   return [...regulations].sort((a, b) => {
-    const va = valueOf(a);
-    const vb = valueOf(b);
+    const va = valueOf(a, buFilter);
+    const vb = valueOf(b, buFilter);
     if (!va && vb) return 1;
     if (va && !vb) return -1;
     let primary = 0;
@@ -223,7 +248,7 @@ function sortPlain(regulations, sort) {
     return (
       primary * sign ||
       compareText(displayName(a), displayName(b)) ||
-      String(a.rowKey || a.id).localeCompare(String(b.rowKey || b.id))
+      String(a.id).localeCompare(String(b.id))
     );
   });
 }

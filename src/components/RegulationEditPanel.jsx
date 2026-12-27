@@ -15,6 +15,7 @@ import DocumentRemoveControl from './DocumentRemoveControl';
 import { useRemovedDocuments } from '../utils/useRemovedDocuments';
 import OptionCombobox from './OptionCombobox';
 import { relatedChoices } from '../utils/relatedOrder';
+import { GENERIC_HINT, GENERIC_LABEL, GENERIC, switchWarning } from '../utils/generic';
 
 /**
  * RegulationEditPanel - edit or remove one regulation (T014, FR-1.4).
@@ -57,6 +58,10 @@ import { relatedChoices } from '../utils/relatedOrder';
  * v0.14.0 can be grouped too: it then sits directly below them on the
  * Roadmap and the Dashboard. Saved as related_to (the server refuses a
  * loop); no alert email.
+ *
+ * v0.16.0 (T068, DL-15 (7)): Business Units are optional; with none the
+ * regulation is Generic. Changing between Generic and units shows what will
+ * happen to the current statuses before saving (brief G4).
  */
 
 const fieldLabel = 'block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1';
@@ -194,6 +199,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
 
   const changes = changedFields(original, form);
   const hasChanges = Object.keys(changes).length > 0;
+  const unitWarning = switchWarning(original.businessUnitIds, form.businessUnitIds); // v0.16.0 (T068)
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -206,10 +212,6 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
     }
     if (!form.domain.trim()) {
       setError('Select a domain, or choose Other and name it.');
-      return;
-    }
-    if (form.businessUnitIds.length === 0) {
-      setError('Tag at least one Business Unit.');
       return;
     }
     if (!hasChanges) {
@@ -328,7 +330,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
           </div>
 
           <fieldset>
-            <legend className={fieldLabel}>Business Units *</legend>
+            <legend className={fieldLabel}>Business Units</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {businessUnits.map((bu) => (
                 <label key={bu.code} className="flex items-center gap-2 text-body text-text-primary dark:text-slate-200">
@@ -341,6 +343,17 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
                   {bu.label} <span className="text-xs text-text-tertiary dark:text-slate-400">({bu.code})</span>
                 </label>
               ))}
+            </div>
+            <div role="status" className="space-y-1.5 mt-1.5 empty:mt-0">
+              {form.businessUnitIds.length === 0 && (
+                <p className="text-xs text-text-secondary dark:text-slate-300">{GENERIC_HINT}</p>
+              )}
+              {unitWarning && (
+                <p className="text-xs rounded-md border border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-600 px-3 py-2">
+                  <span className="font-semibold">Before you save: </span>
+                  {unitWarning}
+                </p>
+              )}
             </div>
           </fieldset>
 
@@ -416,7 +429,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
                       {d.buCode && (
                         <span className="text-xs text-text-tertiary dark:text-slate-400">
                           {' '}
-                          · {businessUnits.find((bu) => bu.code === d.buCode)?.label || d.buCode}
+                          · {d.buCode === GENERIC ? GENERIC_LABEL : businessUnits.find((bu) => bu.code === d.buCode)?.label || d.buCode}
                         </span>
                       )}
                     </span>
@@ -438,7 +451,7 @@ export default function RegulationEditPanel({ regulation, businessUnits, regulat
               </p>
               <ErrorBanner message={uploadError} />
               <p className="mt-1 text-xs text-text-tertiary dark:text-slate-400">
-                Documents for one Business Unit are added from its status on the Dashboard.
+                Documents for one Business Unit, or for Generic, are added from its status on the Dashboard.
               </p>
             </div>
           </div>

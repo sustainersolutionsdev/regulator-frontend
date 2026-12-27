@@ -5,7 +5,8 @@
  * with the disclaimer, so the AI label travels with the text wherever it is
  * pasted (DL-19 point 6).
  */
-function contactText(contacts) {
+function contactText({ contacts, contactNote }) {
+  if (contactNote) return ` Contact: ${contactNote}.`; // v0.16.0 (T068): Generic
   if (!contacts || contacts.length === 0) return '';
   return ` Contact: ${contacts.map((c) => (c.email ? `${c.name} (${c.email})` : c.name)).join(', ')}.`;
 }
@@ -25,7 +26,7 @@ export function summaryToText(summary, regulation) {
   lines.push('', summary.short, '', 'Regulation', summary.regulation, '', 'Documents and notes', summary.documentsAndNotes);
   lines.push('', 'Status across Business Units');
   for (const u of summary.units || []) {
-    lines.push(`- ${u.name}: ${u.statusLabel}.${u.summary ? ` ${u.summary}` : ''}${contactText(u.contacts)}`);
+    lines.push(`- ${u.name}: ${u.statusLabel}.${u.summary ? ` ${u.summary}` : ''}${contactText(u)}`);
   }
   lines.push('', 'Actions needed');
   if (!summary.actionsNeeded || summary.actionsNeeded.length === 0) {
@@ -37,9 +38,12 @@ export function summaryToText(summary, regulation) {
   return lines.join('\n');
 }
 
-/** T031: an Insights summary as plain text, for Copy (always with the disclaimer). */
-export function insightSummaryToText(summary, viewLabel) {
-  const lines = [`AI summary: ${summary.groupLabel} (${viewLabel})`];
+/**
+ * T031: the summary of what's in view as plain text, for Copy (always with the
+ * disclaimer). v0.16.0 (T086): title says what is covered.
+ */
+export function insightSummaryToText(summary, title) {
+  const lines = [`AI summary: ${title}`];
   const when = generatedText(summary.generatedAt);
   if (when) lines.push(`Generated ${when}`);
   lines.push('', summary.short);
@@ -48,7 +52,7 @@ export function insightSummaryToText(summary, viewLabel) {
     lines.push('');
     for (const e of summary.entries) {
       const due = e.dueDate ? `, due ${e.dueDate}` : '';
-      lines.push(`- ${e.name} · ${e.unit} · ${e.statusLabel}${due}: ${e.text}${contactText(e.contacts)}`);
+      lines.push(`- ${e.name} · ${e.unit} · ${e.statusLabel}${due}: ${e.text}${contactText(e)}`);
     }
   }
   if (summary.moreCount) {

@@ -18,17 +18,16 @@
  *  - byQuarter: statuses by the due date's quarter ("No due date" last);
  *  - byUnitStatus: one row per Business Unit with its count per status.
  * The server counts the same numbers for the AI notes (core/chart_notes.py).
+ *
+ * v0.16.0 (T068, brief G5): a Generic regulation counts as one unit, named
+ * "Generic (all Business Units)". The search box now narrows this page too,
+ * as it always did the AI texts, so the summary covers what is shown (V1).
  */
 import { STATUS_VALUES } from '../constants/status';
-import { NOT_SET, applyFilters, unitStatusKey } from './regulationFilters';
+import { NOT_SET, applyFilters, unitStatusKey, unitsInScope } from './regulationFilters';
+import { GENERIC, GENERIC_LONG_LABEL } from './generic';
 
 export const STATUS_ORDER = ['compliant', 'pending', 'action_needed', NOT_SET]; // approved table order (examples doc)
-
-/** Units of a regulation that count under the Business Unit filter. */
-export function unitsInScope(reg, buFilter) {
-  const units = reg.businessUnitIds || [];
-  return buFilter && buFilter.length ? units.filter((bu) => buFilter.includes(bu)) : units;
-}
 
 function tally(items) {
   const counts = new Map();
@@ -52,12 +51,12 @@ function each(reg, name) {
 /**
  * regulations: what the API returns; only those on the Roadmap and Dashboard
  * and not removed are counted. filters: as in utils/regulationFilters
- * (status and search are ignored here).
+ * (status is ignored here).
  */
 export function buildInsights(regulations, businessUnits, filters) {
-  const labelByCode = Object.fromEntries((businessUnits || []).map((bu) => [bu.code, bu.label]));
+  const labelByCode = { ...Object.fromEntries((businessUnits || []).map((bu) => [bu.code, bu.label])), [GENERIC]: GENERIC_LONG_LABEL };
   const live = regulations.filter((r) => r.addToRoadmapDashboard === true && !r.hidden);
-  const scoped = applyFilters(live, { ...filters, status: [], q: '' });
+  const scoped = applyFilters(live, { ...filters, status: [] });
 
   const statusCounts = Object.fromEntries(STATUS_ORDER.map((k) => [k, 0]));
   const unitCodes = [];

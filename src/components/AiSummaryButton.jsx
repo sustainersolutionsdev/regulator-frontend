@@ -10,8 +10,25 @@
  * which used "View summary" text links until v0.14.0). For a summary that
  * isn't one regulation's, pass `label` (the accessible name) and `onClick`
  * instead of `reg` and `onOpen`.
+ *
+ * v0.16.0 (T086, DL-22): with `text`, the words show too: "AI summary of
+ * what's in view" on the Roadmap, the Dashboard and Insights. The visible
+ * text is then the button's name.
  */
-export default function AiSummaryButton({ reg, onOpen, label, onClick }) {
+export default function AiSummaryButton({ reg, onOpen, label, onClick, text, disabled = false }) {
+  if (text) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className="flex-none inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-brand-teal dark:border-teal-300 text-brand-teal dark:text-teal-300 enabled:hover:bg-brand-teal enabled:hover:text-white dark:enabled:hover:bg-teal-300 dark:enabled:hover:text-brand-navy disabled:border-border-default dark:disabled:border-border-dark disabled:text-text-tertiary dark:disabled:text-slate-400 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+      >
+        <AiIcon size={13} />
+        {text}
+      </button>
+    );
+  }
   return (
     <button
       type="button"

@@ -21,6 +21,7 @@
  * also links the new regulation to these (relatedTo, task 4b).
  */
 import { useEffect, useId, useRef, useState } from 'react';
+import { GENERIC_LABEL } from '../utils/generic';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
 
 function dueText(iso) {
@@ -100,8 +101,8 @@ export default function DuplicateCheckDialog({ result, unitNames, onSaveAnyway, 
                 )}
                 <p className="text-xs text-text-secondary dark:text-slate-300">
                   {m.dueDate && <>Due {dueText(m.dueDate)}</>}
-                  {m.dueDate && m.businessUnitIds?.length > 0 && <> &middot; </>}
-                  {m.businessUnitIds?.length > 0 && <>{unitList(m.businessUnitIds)}</>}
+                  {m.dueDate && <> &middot; </>}
+                  {unitList(m.businessUnitIds) || GENERIC_LABEL}
                 </p>
                 {m.reason && <p className="text-body">{m.reason}</p>}
                 <a

@@ -20,6 +20,10 @@
  * v0.14.0 (task 11; Business Owner, Dec 9; M5 test notes): Cancel beside
  * Save returns to the Roadmap. If anything has been entered, it first asks
  * "Discard this regulation?" (Discard / Keep editing; Escape keeps editing).
+ *
+ * v0.16.0 (T068, DL-15 (7)): Business Units are optional. With none ticked the
+ * regulation is Generic, and the form says so. If the list of units didn't
+ * load, the save is held, so nothing becomes Generic by accident.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -42,6 +46,7 @@ import FieldSuggestions from './FieldSuggestions';
 import DuplicateCheckDialog from './DuplicateCheckDialog';
 import { documentProblem } from '../constants/documents';
 import { formatDueDate, parseDueDate } from '../utils/roadmapDates';
+import { GENERIC_HINT } from '../utils/generic';
 
 function dueText(iso) {
   const d = parseDueDate(iso);
@@ -254,8 +259,8 @@ export default function AddRegulationForm({ onRegulationAdded }) {
       setSubmitError('Select a domain, or choose Other and name it.');
       return;
     }
-    if (selectedBuIds.length === 0) {
-      setSubmitError('Tag at least one Business Unit.');
+    if (selectedBuIds.length === 0 && businessUnits.length === 0) {
+      setSubmitError('The Business Units haven’t loaded, so they can’t be tagged. Reload the page and try again.');
       return;
     }
 
@@ -386,7 +391,9 @@ export default function AddRegulationForm({ onRegulationAdded }) {
       </div>
 
       <div>
-        <span id="bu-tag-label" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">Business Units Impacted</span>
+        <span id="bu-tag-label" className="block text-label uppercase text-text-tertiary dark:text-slate-300 mb-1">
+          Business Units Impacted <span className="normal-case text-text-tertiary dark:text-slate-300">(optional, one or more)</span>
+        </span>
         <ErrorBanner message={buLoadError} />
         {businessUnits.length === 0 && !buLoadError && (
           <p className="text-body text-text-tertiary dark:text-slate-300">Loading Business Units...</p>
@@ -405,6 +412,10 @@ export default function AddRegulationForm({ onRegulationAdded }) {
             </label>
           ))}
         </div>
+        {/* v0.16.0 (T068): announced when the last unit is unticked. */}
+        <p role="status" className="mt-1.5 text-xs text-text-secondary dark:text-slate-300 empty:mt-0">
+          {businessUnits.length > 0 && selectedBuIds.length === 0 ? GENERIC_HINT : ''}
+        </p>
       </div>
 
       <div>
